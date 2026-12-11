@@ -164,6 +164,7 @@
     <div class="top-actions">
       <div class="counter" id="goal-counter"><strong id="score">0</strong><span id="goal-count"> / 3 도착</span></div>
       <div class="counter" id="battle-counter"><strong id="battle-health">100</strong> HP · <span id="battle-time">02:00</span></div>
+      <button class="icon-button" id="view-button" aria-label="1인칭 전환">👁</button>
       <button class="icon-button" id="pause-button" aria-label="일시정지">Ⅱ</button>
     </div>
   </header>
@@ -174,6 +175,8 @@
     <div class="keys">
       <span><kbd>WASD</kbd>부드럽게 걷기 · 밀기</span>
       <span><kbd>드래그</kbd>시점 회전</span>
+      <span><kbd>V</kbd>1인칭 전환</span>
+      <span><kbd>Shift</kbd>시프트 락</span>
       <span><kbd>ESC</kbd>일시정지</span>
     </div>
   </section>
@@ -319,10 +322,10 @@
       const boardGroup = new THREE.Group();
       scene.add(boardGroup);
       const tetraVertexPositions = [
-        new THREE.Vector3(0, 3.8, 0),
-        new THREE.Vector3(-3.3, -1.9, -2.86),
-        new THREE.Vector3(3.3, -1.9, -2.86),
-        new THREE.Vector3(0, -1.9, 3.8)
+        new THREE.Vector3(0, 4.94, 0),
+        new THREE.Vector3(-4.29, -2.47, -3.72),
+        new THREE.Vector3(4.29, -2.47, -3.72),
+        new THREE.Vector3(0, -2.47, 4.94)
       ];
       const tetraFaceIndices = [[0,1,2],[0,2,3],[0,3,1],[1,3,2]];
 
@@ -450,18 +453,17 @@
         {
           cube: true,
           brief: "포탑 잔해를 뒤로하고 정육면체의 여섯 면을 건너 사각형 출구를 찾으세요.",
-          blocks: [{color:"violet",face:0,u:-1.0,v:-.8}],
-          pads: [{color:"violet",face:3,u:1.0,v:.8}],
+          blocks: [{color:"violet",face:0,u:-1.3,v:-1.05}],
+          pads: [{color:"violet",face:3,u:1.3,v:1.05}],
+          // 10스테이지의 코너 가림막처럼 여러 면에 짧은 벽을 배치한다.
           obstacles: [
-            {face:0,u:0,v:1.8},
-            {face:2,u:1.2,v:-.8},
-            {face:4,u:-1.4,v:.4}
+            {face:1,u:-2.0,v:-1.8},
+            {face:2,u:2.0,v:-1.8},
+            {face:4,u:-2.0,v:1.8},
+            {face:5,u:2.0,v:1.8}
           ],
           startFace: 0,
-          door: { face: 0, bary: [.18,.41,.41] },
-          obstacles: [
-            {face:1,bary:[.25,.4,.35]}, {face:2,bary:[.25,.4,.35]}, {face:3,bary:[.25,.4,.35]}
-          ]
+          door: { face: 0, bary: [.18,.41,.41] }
         }
       ];
 
@@ -539,9 +541,10 @@
       const outfits = [
         { id: "lavender", name: "라벤더", description: "기본 캐릭터 의상", color: 0xb9aaff, unlockAfter: 0 },
         { id: "coral", name: "코랄", description: "따뜻한 산호빛 의상", color: 0xff8293, unlockAfter: 1 },
-        { id: "mint", name: "민트", description: "산뜻한 민트빛 의상", color: 0x55d8cc, unlockAfter: 2 },
-        { id: "gold", name: "골드", description: "반짝이는 금빛 의상", color: 0xffc857, unlockAfter: 3 }
+        { id: "mint", name: "민트", description: "7스테이지 클리어 보상 · 산뜻한 민트빛 의상", color: 0x55d8cc, unlockAfter: 7 },
+        { id: "gold", name: "골드", description: "10스테이지 클리어 보상 · 반짝이는 금빛 의상", color: 0xffc857, unlockAfter: 10 }
       ];
+      const unlockedOutfitOverrides = new Set(["mint", "gold"]);
       let selectedSkin = localStorage.getItem(skinStorageKey) || "classic";
       let unlockedStages = Number(localStorage.getItem(unlockStorageKey)) || 0;
       const outfitStorageKey = "colorCubeSelectedOutfit";
@@ -566,6 +569,9 @@
       const lookRaycaster = new THREE.Raycaster();
       const lookPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
       let targetFacing = 0;
+      let firstPerson = false;
+      let shiftLock = false;
+      let smoothedUp = new THREE.Vector3(0, 1, 0);
       let toastTimer;
 
       function notify(text) {
@@ -591,41 +597,23 @@
         document.getElementById("touch-pad").classList.toggle("visible", state === "playing");
       }
       function updateCamera() {
-        const surfaceUp = stageData && stageData.tetra
-          ? tetraCameraUp
-          : stageData && stageData.cube
-            ? cubeCameraUp
-            : new THREE.Vector3(0, 1, 0);
-        const target = player.position.clone().addScaledVector(surfaceUp, .28);
-        if (stageData && stageData.tetra && tetraFaces[tetraFaceIndex]) {
-          const outward = tetraCameraUp;
-          let tangent = new THREE.Vector3(0, 0, 1).projectOnPlane(outward).normalize();
-          if (tangent.lengthSq() < .001) tangent.set(1, 0, 0).projectOnPlane(outward).normalize();
-          const right = outward.clone().cross(tangent).normalize();
-          const horizontal = tangent.multiplyScalar(Math.cos(cameraState.yaw))
-            .addScaledVector(right, Math.sin(cameraState.yaw));
-          camera.up.copy(outward);
-          camera.position.copy(target)
-            .addScaledVector(horizontal, cameraState.distance * Math.cos(cameraState.pitch))
-            .addScaledVector(outward, cameraState.distance * Math.sin(cameraState.pitch));
-          camera.lookAt(target);
+        // 면을 넘어가도 카메라는 월드 좌표 오빗을 유지한다. (면 법선을 따라가지 않음)
+        const worldUp = new THREE.Vector3(0, 1, 0);
+        const target = player.position.clone().addScaledVector(worldUp, .28);
+        camera.up.copy(worldUp);
+        if (firstPerson) {
+          const eye = player.position.clone().addScaledVector(worldUp, 1.3);
+          const view = new THREE.Vector3(
+            -Math.sin(cameraState.yaw) * Math.cos(cameraState.pitch),
+            -Math.sin(cameraState.pitch),
+            -Math.cos(cameraState.yaw) * Math.cos(cameraState.pitch)
+          );
+          camera.position.copy(eye);
+          camera.lookAt(eye.clone().add(view));
+          player.visible = false;
           return;
         }
-        if (stageData && stageData.cube && cubeFaces[cubeFaceIndex]) {
-          const outward = cubeCameraUp;
-          let tangent = new THREE.Vector3(0, 0, 1).projectOnPlane(outward).normalize();
-          if (tangent.lengthSq() < .001) tangent.set(1, 0, 0).projectOnPlane(outward).normalize();
-          const right = outward.clone().cross(tangent).normalize();
-          const horizontal = tangent.multiplyScalar(Math.cos(cameraState.yaw))
-            .addScaledVector(right, Math.sin(cameraState.yaw));
-          camera.up.copy(outward);
-          camera.position.copy(target)
-            .addScaledVector(horizontal, cameraState.distance * Math.cos(cameraState.pitch))
-            .addScaledVector(outward, cameraState.distance * Math.sin(cameraState.pitch));
-          camera.lookAt(target);
-          return;
-        }
-        camera.up.set(0, 1, 0);
+        player.visible = true;
         camera.position.set(
           target.x + Math.sin(cameraState.yaw) * Math.cos(cameraState.pitch) * cameraState.distance,
           target.y + Math.sin(cameraState.pitch) * cameraState.distance,
@@ -669,39 +657,27 @@
             normal.negate();
             reverseWinding = true;
           }
-          const geometry = new THREE.BufferGeometry();
-          geometry.setFromPoints(vertices);
-          geometry.setIndex(reverseWinding ? [0, 2, 1] : [0, 1, 2]);
-          geometry.computeVertexNormals();
-          const material = new THREE.MeshStandardMaterial({
-            color: [0x30374c,0x353b52,0x2d3448,0x394057][index],
-            emissive: 0x171c2d,
-            roughness: .82,
-            side: THREE.DoubleSide
-          });
-          const surface = new THREE.Mesh(geometry, material);
-          surface.receiveShadow = true;
-          tetraGroup.add(surface);
-          const face = {
-            index, vertices, normal, center,
+          return {
+            index, vertices, normal, center, reverseWinding,
             basisU: vertices[1].clone().sub(vertices[0]).normalize(),
             basisV: normal.clone().cross(vertices[1].clone().sub(vertices[0])).normalize(),
             neighbors: [null, null, null]
           };
-          return face;
         });
-        const smoothShell = new THREE.Mesh(
-          new THREE.IcosahedronGeometry(4.35,3),
-          new THREE.MeshStandardMaterial({
-            color:0x30374c,
-            roughness:.82,
-            metalness:.04,
-            emissive:0x171c2d,
-            emissiveIntensity:.18,
-            side:THREE.DoubleSide
-          })
-        );
-        tetraGroup.add(smoothShell);
+        tetraFaces.forEach((face) => {
+          const material = new THREE.MeshStandardMaterial({
+            color: [0x30374c,0x353b52,0x2d3448,0x394057][face.index],
+            emissive: 0x171c2d,
+            roughness: .82,
+            side: THREE.DoubleSide,
+            polygonOffset: true,
+            polygonOffsetFactor: 2,
+            polygonOffsetUnits: 2
+          });
+          const surface = new THREE.Mesh(createRoundedTetraFaceGeometry(face.index, face.reverseWinding), material);
+          surface.receiveShadow = true;
+          tetraGroup.add(surface);
+        });
         const edgeKey = (a, b) => [a,b].sort((left,right) => left-right).join(":");
         const edgeMap = new Map();
         tetraFaceIndices.forEach((indices, faceIndex) => {
@@ -719,13 +695,62 @@
         });
         tetraFaces.forEach((face) => addTetraGrid(face, 13));
       }
-      function addTetraGrid(face, divisions) {
-        const points = [];
-        const pointAt = (i, j) => tetraPoint(face.index, [
+      function roundedTetraPoint(point) {
+        // 11스테이지와 같게: 면은 평평하게 두고 모서리만 플레이어 크기(약 1)로 둥글게.
+        const radius = 1.0;
+        const inner = point.clone();
+        for (let pass = 0; pass < 5; pass += 1) {
+          let moved = false;
+          tetraFaces.forEach((face) => {
+            const distance = inner.clone().sub(face.vertices[0]).dot(face.normal);
+            if (distance > -radius) {
+              inner.addScaledVector(face.normal, -radius - distance);
+              moved = true;
+            }
+          });
+          if (!moved) break;
+        }
+        const offset = point.clone().sub(inner);
+        const length = offset.length();
+        if (length < 1e-8) return point.clone();
+        return inner.addScaledVector(offset, radius / length);
+      }
+      function createRoundedTetraFaceGeometry(faceIndex, reverseWinding) {
+        const divisions = 24;
+        const positions = [];
+        const pointAt = (i, j) => roundedTetraPoint(tetraPoint(faceIndex, [
           1 - (i + j) / divisions,
           i / divisions,
           j / divisions
-        ]).addScaledVector(face.normal, .008);
+        ]));
+        const pushTriangle = (a, b, c) => {
+          const order = reverseWinding ? [a, c, b] : [a, b, c];
+          order.forEach((p) => positions.push(p.x, p.y, p.z));
+        };
+        for (let i = 0; i < divisions; i += 1) {
+          for (let j = 0; j < divisions - i; j += 1) {
+            const a = pointAt(i, j);
+            const b = pointAt(i + 1, j);
+            const c = pointAt(i, j + 1);
+            pushTriangle(a, b, c);
+            if (i + j < divisions - 1) pushTriangle(b, pointAt(i + 1, j + 1), c);
+          }
+        }
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+        geometry.computeVertexNormals();
+        return geometry;
+      }
+      function addTetraGrid(face, divisions) {
+        const points = [];
+        const edgeMid = face.vertices[0].clone().add(face.vertices[1]).multiplyScalar(.5);
+        const inradius = face.center.distanceTo(edgeMid);
+        const shrink = Math.max(.1, (inradius - 1.15) / inradius);
+        const pointAt = (i, j) => {
+          const bary = [1 - (i + j) / divisions, i / divisions, j / divisions]
+            .map((value) => 1 / 3 + (value - 1 / 3) * shrink);
+          return tetraPoint(face.index, bary);
+        };
         const addLine = (a, b) => {
           points.push(a.x,a.y,a.z,b.x,b.y,b.z);
         };
@@ -781,7 +806,7 @@
         const face = tetraFaces[tetraFaceIndex];
         tetraGravity.copy(face.normal).negate().multiplyScalar(9.8);
         const surfaceUp = tetraGravity.clone().negate().normalize();
-        if (!tetraPoseInitialized) tetraVisualPosition.copy(tetraSurfacePosition);
+        if (!tetraPoseInitialized) tetraVisualPosition.copy(roundedTetraPoint(tetraSurfacePosition));
         const base = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), surfaceUp);
         const facing = new THREE.Quaternion().setFromAxisAngle(surfaceUp, targetFacing);
         tetraTargetQuaternion.copy(base).premultiply(facing);
@@ -796,7 +821,7 @@
         const geometry = createRegularTetraGeometry();
         const cube = new THREE.Mesh(geometry, blockMaterial(colors[block.color].value));
         const point = tetraPoint(block.face, block.bary);
-        cube.position.copy(point).addScaledVector(face.normal, .02);
+        cube.position.copy(roundedTetraPoint(point)).addScaledVector(face.normal, .02);
         cube.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), face.normal);
         cube.userData.targetQuaternion = cube.quaternion.clone();
         cube.castShadow = true;
@@ -832,7 +857,7 @@
           new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: .35, roughness: .52 })
         );
         mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), face.normal);
-        mesh.position.copy(tetraPoint(pad.face, pad.bary)).addScaledVector(face.normal, .04);
+        mesh.position.copy(roundedTetraPoint(tetraPoint(pad.face, pad.bary))).addScaledVector(face.normal, .04);
         mesh.userData.pad = pad;
         scene.add(mesh);
         padMeshes.push(mesh);
@@ -844,7 +869,7 @@
           new THREE.MeshStandardMaterial({ color: 0x68728d, roughness: .66, metalness: .12 })
         );
         panel.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), face.normal);
-        panel.position.copy(tetraPoint(obstacle.face, obstacle.bary)).addScaledVector(face.normal, .08);
+        panel.position.copy(roundedTetraPoint(tetraPoint(obstacle.face, obstacle.bary))).addScaledVector(face.normal, .08);
         panel.userData.surfacePoint = tetraPoint(obstacle.face, obstacle.bary);
         panel.userData.faceIndex = obstacle.face;
         tetraGroup.add(panel);
@@ -856,9 +881,9 @@
         const frameMaterial = new THREE.MeshStandardMaterial({ color: 0x7d8295, emissive: 0x35384b, emissiveIntensity: .35, metalness: .3 });
         const portalMaterial = new THREE.MeshBasicMaterial({ color: 0x62697c, transparent: true, opacity: .58, side: THREE.DoubleSide });
         const corners = [
-          new THREE.Vector3(-.55,-.42,0),
-          new THREE.Vector3(.55,-.42,0),
-          new THREE.Vector3(0,.55,0)
+          new THREE.Vector3(0,.55,0),
+          new THREE.Vector3(-.4763,-.275,0),
+          new THREE.Vector3(.4763,-.275,0)
         ];
         corners.forEach((point, index) => {
           const next = corners[(index + 1) % corners.length];
@@ -869,11 +894,12 @@
           group.add(bar);
         });
         const portal = new THREE.Mesh(new THREE.CircleGeometry(.42,3), portalMaterial);
+        portal.rotation.z = Math.PI / 2;
         portal.position.z = .015;
         group.add(portal);
-        group.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), face.normal);
+        group.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(face.basisU, face.basisV, face.normal));
         const point = tetraPoint(definition.face, definition.bary);
-        group.position.copy(point).addScaledVector(face.normal, .08);
+        group.position.copy(roundedTetraPoint(point)).addScaledVector(face.normal, .08);
         group.visible = true;
         group.userData.portal = portal;
         group.userData.surfacePoint = point;
@@ -883,13 +909,19 @@
         return group;
       }
       function roundedCubePoint(point) {
-        const exponent = .55;
-        const radius = 3.2;
-        const shape = (value) => {
-          const normalized = THREE.MathUtils.clamp(value / radius, -1, 1);
-          return Math.sign(normalized) * radius * Math.pow(Math.abs(normalized), exponent);
-        };
-        return new THREE.Vector3(shape(point.x), shape(point.y), shape(point.z));
+        // 면은 평평하게 두고, 모서리만 플레이어 한 마리 크기(약 1)로 둥글게 만든다.
+        const half = 4.2;
+        const radius = 1.0;
+        const inner = half - radius;
+        const clamped = new THREE.Vector3(
+          THREE.MathUtils.clamp(point.x, -inner, inner),
+          THREE.MathUtils.clamp(point.y, -inner, inner),
+          THREE.MathUtils.clamp(point.z, -inner, inner)
+        );
+        const offset = point.clone().sub(clamped);
+        const distance = offset.length();
+        if (distance < 1e-8) return point.clone();
+        return clamped.addScaledVector(offset, radius / distance);
       }
       function cubeFacePoint(faceIndex, u, v) {
         const face = cubeFaces[faceIndex];
@@ -898,11 +930,28 @@
           .addScaledVector(face.basisV, v);
         return roundedCubePoint(point);
       }
+      function cubeLogicalPoint(faceIndex, u, v) {
+        const face = cubeFaces[faceIndex];
+        return face.origin.clone()
+          .addScaledVector(face.basisU, u)
+          .addScaledVector(face.basisV, v);
+      }
+      function cubeSurfaceNormal(logicalPoint) {
+        const inner = 4.2 - 1.0;
+        const clamped = new THREE.Vector3(
+          THREE.MathUtils.clamp(logicalPoint.x, -inner, inner),
+          THREE.MathUtils.clamp(logicalPoint.y, -inner, inner),
+          THREE.MathUtils.clamp(logicalPoint.z, -inner, inner)
+        );
+        const offset = logicalPoint.clone().sub(clamped);
+        if (offset.lengthSq() < 1e-8) return new THREE.Vector3(0, 1, 0);
+        return offset.normalize();
+      }
       function buildHexaStage() {
         boardGroup.visible = false;
         cubeGroup = new THREE.Group();
         scene.add(cubeGroup);
-        const half = 3.2;
+        const half = 4.2;
         const faceDefs = [
           { normal:new THREE.Vector3(0,0,1), basisU:new THREE.Vector3(1,0,0), basisV:new THREE.Vector3(0,1,0) },
           { normal:new THREE.Vector3(0,0,-1), basisU:new THREE.Vector3(-1,0,0), basisV:new THREE.Vector3(0,1,0) },
@@ -918,7 +967,7 @@
           basisV:def.basisV,
           origin:def.normal.clone().multiplyScalar(half)
         }));
-        const shellGeometry = new THREE.BoxGeometry(6.4,6.4,6.4,24,24,24);
+        const shellGeometry = new THREE.BoxGeometry(8.4,8.4,8.4,56,56,56);
         const shellPositions = shellGeometry.getAttribute("position");
         for (let i = 0; i < shellPositions.count; i += 1) {
           const point = new THREE.Vector3(
@@ -938,18 +987,24 @@
             metalness:.04,
             emissive:0x171c2d,
             emissiveIntensity:.18,
-            side:THREE.DoubleSide
+            side:THREE.DoubleSide,
+            polygonOffset:true,
+            polygonOffsetFactor:1,
+            polygonOffsetUnits:1
           })
         );
         shell.receiveShadow = true;
         cubeGroup.add(shell);
         cubeFaces.forEach((face) => {
           const points = [];
+          const lift = face.normal.clone().multiplyScalar(.002);
+          const extent = 3.2;
           for (let i = -6; i <= 6; i += 1) {
-            const a = cubeFacePoint(face.index, i * .5, -3.15);
-            const b = cubeFacePoint(face.index, i * .5, 3.15);
-            const c = cubeFacePoint(face.index, -3.15, i * .5);
-            const d = cubeFacePoint(face.index, 3.15, i * .5);
+            const offset = i * (extent / 6);
+            const a = cubeFacePoint(face.index, offset, -extent).add(lift);
+            const b = cubeFacePoint(face.index, offset, extent).add(lift);
+            const c = cubeFacePoint(face.index, -extent, offset).add(lift);
+            const d = cubeFacePoint(face.index, extent, offset).add(lift);
             points.push(a.x,a.y,a.z,b.x,b.y,b.z,c.x,c.y,c.z,d.x,d.y,d.z);
           }
           const gridGeometry = new THREE.BufferGeometry();
@@ -984,7 +1039,7 @@
           cubeGroup.add(group);
         });
         cubeFaceIndex = 0;
-        cubeU = -1.8;
+        cubeU = -2.4;
         cubeV = 0;
         const point = cubeFacePoint(0, cubeU, cubeV);
         player.position.copy(point);
@@ -994,11 +1049,12 @@
         cubeGravity.copy(cubeFaces[0].normal).negate().multiplyScalar(9.8);
         player.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), cubeFaces[0].normal);
         cubeTargetQuaternion.copy(player.quaternion);
+        smoothedUp.copy(cubeFaces[0].normal);
         const doors = cubeGroup.children.filter((object) => object.type === "Group");
         if (doors[0]) {
           door = doors[0];
           door.visible = true;
-          door.position.copy(cubeFacePoint(0, 1.8, 1.2)).addScaledVector(cubeFaces[0].normal, .08);
+          door.position.copy(cubeFacePoint(0, 2.4, 1.6)).addScaledVector(cubeFaces[0].normal, .08);
           door.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), cubeFaces[0].normal);
           door.userData.surfacePoint = door.position;
           door.userData.faceIndex = 0;
@@ -1039,26 +1095,27 @@
             new THREE.BoxGeometry(.92,.92,.92),
             blockMaterial(colors[block.color].value)
           );
-          mesh.position.copy(cubeFacePoint(block.face,block.u,block.v)).addScaledVector(face.normal,.46);
-          mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),face.normal);
-          mesh.userData.surfacePoint = cubeFacePoint(block.face,block.u,block.v);
-          mesh.userData.targetSurfacePoint = mesh.userData.surfacePoint.clone();
+          const logical = cubeLogicalPoint(block.face,block.u,block.v);
+          const surface = roundedCubePoint(logical);
+          const surfaceNormal = cubeSurfaceNormal(logical);
+          mesh.position.copy(surface).addScaledVector(surfaceNormal,.46);
+          mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),surfaceNormal);
+          mesh.userData.logicalPoint = logical;
+          mesh.userData.surfacePoint = surface;
+          mesh.userData.targetLogicalPoint = logical.clone();
           mesh.userData.targetQuaternion = mesh.quaternion.clone();
           mesh.castShadow = true;
           mesh.userData.block = block;
           mesh.userData.faceIndex = block.face;
           mesh.userData.u = block.u;
           mesh.userData.v = block.v;
-          mesh.userData.surfacePoint = cubeFacePoint(block.face,block.u,block.v);
-          mesh.userData.targetSurfacePoint = mesh.userData.surfacePoint.clone();
-          mesh.userData.targetQuaternion = mesh.quaternion.clone();
           cubeGroup.add(mesh);
           blockMeshes.push(mesh);
         });
         doorActive = stageData.blocks.length === 0;
       }
       function moveOnCubeSurface(faceIndex, u, v, worldDelta) {
-        const limit = 2.7;
+        const limit = 4.2;
         let currentFace = faceIndex;
         let currentU = u;
         let currentV = v;
@@ -1078,9 +1135,11 @@
             axis = 1;
             sign = nextU > limit ? 1 : -1;
             currentU = sign * limit;
+            currentV = THREE.MathUtils.clamp(currentV, -limit, limit);
           } else {
             sign = nextV > limit ? 1 : -1;
             currentV = sign * limit;
+            currentU = THREE.MathUtils.clamp(currentU, -limit, limit);
           }
           const neighborMap = [
             [2,3,4,5],
@@ -1093,11 +1152,16 @@
           const targetIndex = axis === 1
             ? (sign > 0 ? neighborMap[0] : neighborMap[1])
             : (sign > 0 ? neighborMap[2] : neighborMap[3]);
-          const edgePoint = cubeFacePoint(currentFace,currentU,currentV);
+          // 둥근 코너에서 면을 넘어갈 때 월드 좌표가 튀지 않도록 논리적 코너 점을 기준으로 옮긴다.
+          const edgePoint = face.origin.clone()
+            .addScaledVector(face.basisU, currentU)
+            .addScaledVector(face.basisV, currentV);
           const target = cubeFaces[targetIndex];
           const relative = edgePoint.clone().sub(target.origin);
           currentU = THREE.MathUtils.clamp(relative.dot(target.basisU), -limit, limit);
           currentV = THREE.MathUtils.clamp(relative.dot(target.basisV), -limit, limit);
+          // 남은 이동량을 새 면 좌표계로 회전해 넘긴다. 투영만 하면 코너에서 이동이 사라진다.
+          remaining.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(face.normal, target.normal));
           remaining.projectOnPlane(target.normal);
           if (remaining.lengthSq() < 1e-8) {
             return { faceIndex:targetIndex,u:currentU,v:currentV };
@@ -1117,38 +1181,89 @@
         cubeTargetQuaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),surfaceUp);
         cubeCameraUp.copy(surfaceUp);
       }
+      // 마우스가 가리키는 지점을 '앞'으로 삼고, 그 방향을 현재 면의 접평면에 투영한다.
+      function currentStageFace() {
+        return stageData && stageData.tetra && tetraFaces[tetraFaceIndex]
+          ? tetraFaces[tetraFaceIndex]
+          : stageData && stageData.cube && cubeFaces[cubeFaceIndex]
+            ? cubeFaces[cubeFaceIndex]
+            : null;
+      }
+      function aimDirection(face) {
+        if (firstPerson) {
+          const camForward = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 2).negate();
+          let forward = face ? camForward.clone().projectOnPlane(face.normal)
+            : new THREE.Vector3(camForward.x, 0, camForward.z);
+          if (forward.lengthSq() < .01) forward = face ? face.basisU.clone() : new THREE.Vector3(0, 0, -1);
+          return forward.normalize();
+        }
+        let forward = null;
+        if (hasMouseTarget) {
+          lookRaycaster.setFromCamera(mouseNdc, camera);
+          const target = new THREE.Vector3();
+          if (face) {
+            const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(face.normal, player.position);
+            if (lookRaycaster.ray.intersectPlane(plane, target)) {
+              forward = target.sub(player.position).projectOnPlane(face.normal);
+            }
+          } else if (lookRaycaster.ray.intersectPlane(lookPlane, target)) {
+            forward = new THREE.Vector3(target.x - player.position.x, 0, target.z - player.position.z);
+          }
+        }
+        if (!forward || forward.lengthSq() < .01) {
+          const camForward = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 2).negate();
+          forward = face ? camForward.projectOnPlane(face.normal) : new THREE.Vector3(camForward.x, 0, camForward.z);
+        }
+        return forward.normalize();
+      }
+      function faceMovementBasis(face) {
+        const forward = aimDirection(face);
+        const up = face ? face.normal : new THREE.Vector3(0, 1, 0);
+        return { forward, right: forward.clone().cross(up).normalize() };
+      }
       function movePlayerCube(dt) {
         const forwardAmount = (keys.has("w") || keys.has("arrowup") ? 1 : 0) - (keys.has("s") || keys.has("arrowdown") ? 1 : 0);
         const sideAmount = (keys.has("d") || keys.has("arrowright") ? 1 : 0) - (keys.has("a") || keys.has("arrowleft") ? 1 : 0);
         if (!forwardAmount && !sideAmount) return false;
         const face = cubeFaces[cubeFaceIndex];
-        const horizontalView = face.basisU.clone().multiplyScalar(Math.cos(cameraState.yaw))
-          .addScaledVector(face.basisV.clone(),Math.sin(cameraState.yaw));
-        const cameraForward = horizontalView.negate();
-        const cameraRight = cameraForward.clone().cross(face.normal).normalize();
-        const delta = cameraForward.multiplyScalar(forwardAmount).addScaledVector(cameraRight,sideAmount);
+        const { forward, right } = faceMovementBasis(face);
+        const delta = forward.multiplyScalar(forwardAmount).addScaledVector(right, sideAmount);
         delta.normalize().multiplyScalar(3.4 * dt);
         const next = moveOnCubeSurface(cubeFaceIndex,cubeU,cubeV,delta);
         const destinationPoint = cubeFacePoint(next.faceIndex,next.u,next.v);
         if (coverMeshes.some((cover) => cover.userData.faceIndex === next.faceIndex &&
           cover.userData.surfacePoint.distanceTo(destinationPoint) < .72)) return false;
+        const destinationLogical = cubeLogicalPoint(next.faceIndex,next.u,next.v);
         const block = blockMeshes.find((item) => item.visible &&
-          item.userData.surfacePoint.distanceTo(destinationPoint) < .89);
+          item.userData.logicalPoint.distanceTo(destinationLogical) < .78);
         if (block) {
-          const blockDelta = delta.clone().projectOnPlane(cubeFaces[block.userData.faceIndex].normal);
-          const blockNext = moveOnCubeSurface(block.userData.faceIndex,block.userData.u,block.userData.v,blockDelta);
+          // 코너에서는 면 법선으로 다시 투영하면 밀기 방향이 사라진다. 월드 이동 방향을 그대로 쓴다.
+          const blockDelta = delta.clone();
+          let blockNext = moveOnCubeSurface(block.userData.faceIndex,block.userData.u,block.userData.v,blockDelta);
+          if (blockNext.faceIndex === block.userData.faceIndex &&
+            Math.abs(blockNext.u - block.userData.u) < 1e-4 &&
+            Math.abs(blockNext.v - block.userData.v) < 1e-4) {
+            const away = block.userData.logicalPoint.clone().sub(destinationLogical)
+              .projectOnPlane(cubeFaces[block.userData.faceIndex].normal);
+            if (away.lengthSq() > 1e-6) {
+              away.normalize().multiplyScalar(delta.length());
+              blockNext = moveOnCubeSurface(block.userData.faceIndex,block.userData.u,block.userData.v,away);
+            }
+          }
           const blockDestination = cubeFacePoint(blockNext.faceIndex,blockNext.u,blockNext.v);
           if (coverMeshes.some((cover) => cover.userData.faceIndex === blockNext.faceIndex &&
             cover.userData.surfacePoint.distanceTo(blockDestination) < .72)) return false;
+          const blockLogical = cubeLogicalPoint(blockNext.faceIndex,blockNext.u,blockNext.v);
           if (blockMeshes.some((other) => other !== block && other.visible && !other.userData.disappearing &&
-            other.userData.surfacePoint.distanceTo(cubeFacePoint(blockNext.faceIndex,blockNext.u,blockNext.v)) < 1.18)) return false;
+            other.userData.logicalPoint.distanceTo(blockLogical) < 1.02)) return false;
           block.userData.faceIndex = blockNext.faceIndex;
           block.userData.u = blockNext.u;
           block.userData.v = blockNext.v;
+          block.userData.logicalPoint.copy(blockLogical);
           block.userData.surfacePoint.copy(cubeFacePoint(blockNext.faceIndex,blockNext.u,blockNext.v));
-          const blockFace = cubeFaces[blockNext.faceIndex];
-          block.userData.targetSurfacePoint.copy(block.userData.surfacePoint);
-          block.userData.targetQuaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),blockFace.normal);
+          block.userData.targetLogicalPoint.copy(blockLogical);
+          block.userData.targetQuaternion.setFromUnitVectors(
+            new THREE.Vector3(0,1,0), cubeSurfaceNormal(blockLogical));
           const pad = padMeshes.find((item) => item.userData.pad &&
             item.userData.pad.face === blockNext.faceIndex &&
             cubeFacePoint(item.userData.pad.face,item.userData.pad.u,item.userData.pad.v).distanceTo(block.userData.surfacePoint) < .38);
@@ -1168,8 +1283,9 @@
         buildTetrahedron();
         const startFace = stageData.startFace || 0;
         tetraFaceIndex = startFace;
-        tetraSurfacePosition = tetraPoint(startFace, [.56,.22,.22]);
+        tetraSurfacePosition = tetraPoint(startFace, [.42,.29,.29]);
         setTetraPlayerPose();
+        smoothedUp.copy(tetraFaces[startFace].normal);
         stageData.pads.forEach(addTetraPad);
         stageData.blocks.forEach(addTetraBlock);
         (stageData.obstacles || []).forEach(addTetraObstacle);
@@ -1768,6 +1884,7 @@
         clearStageObjects();
         stageIndex = index;
         stageData = stages[stageIndex];
+        smoothedUp.set(0, 1, 0);
         completed = 0;
         doorActive = false;
         tutorialStep = 0;
@@ -1822,7 +1939,7 @@
         }
         cameraState.yaw = .72;
         cameraState.pitch = (stageData.tetra || stageData.cube) ? .95 : .48;
-        cameraState.distance = (stageData.tetra || stageData.cube) ? 12.6 : 10.8;
+        cameraState.distance = stageData.cube ? 20 : stageData.tetra ? 16 : 10.8;
         updateCamera();
       }
       function startGame(index) {
@@ -1906,7 +2023,8 @@
         const container = document.getElementById("outfit-options");
         container.replaceChildren();
         outfits.forEach((outfit) => {
-          const unlocked = outfit.unlockAfter === 0 || unlockedStages >= outfit.unlockAfter;
+          const unlocked = outfit.unlockAfter === 0 || unlockedStages >= outfit.unlockAfter ||
+            unlockedOutfitOverrides.has(outfit.id);
           const option = document.createElement("button");
           option.className = `skin-option${selectedOutfit === outfit.id ? " selected" : ""}`;
           option.disabled = !unlocked;
@@ -2187,8 +2305,8 @@
       function collidingBlock(x, z) {
         return blockMeshes.find((block) => block.visible && !block.userData.carried && !block.userData.disappearing &&
           blockCells(block).some((cell) =>
-            Math.abs(x - (block.position.x + cell.x)) < .79 &&
-            Math.abs(z - (block.position.z + cell.z)) < .79
+            Math.abs(x - (block.position.x + cell.x)) < .9 &&
+            Math.abs(z - (block.position.z + cell.z)) < .9
           ));
       }
       function collidingTetraObstacle(point, faceIndex, radius = .28) {
@@ -2200,18 +2318,12 @@
         const side = (keys.has("d") || keys.has("arrowright") ? 1 : 0) - (keys.has("a") || keys.has("arrowleft") ? 1 : 0);
         if (!forward && !side) return false;
         const face = tetraFaces[tetraFaceIndex];
-        let tangent = new THREE.Vector3(0, 0, 1).projectOnPlane(face.normal).normalize();
-        if (tangent.lengthSq() < .001) tangent.set(1, 0, 0).projectOnPlane(face.normal).normalize();
-        const right = face.normal.clone().cross(tangent).normalize();
-        const horizontalView = tangent.multiplyScalar(Math.cos(cameraState.yaw))
-          .addScaledVector(right, Math.sin(cameraState.yaw));
-        const cameraForward = horizontalView.negate();
-        const cameraRight = cameraForward.clone().cross(face.normal).normalize();
-        const delta = cameraForward.multiplyScalar(forward).addScaledVector(cameraRight, side);
+        const basis = faceMovementBasis(face);
+        const delta = basis.forward.multiplyScalar(forward).addScaledVector(basis.right, side);
         delta.normalize().multiplyScalar(3.4 * dt);
         const next = moveOnTetraSurface(tetraSurfacePosition, tetraFaceIndex, delta);
         const obstacle = blockMeshes.find((block) => block.visible && !block.userData.disappearing &&
-          block.userData.surfacePoint.distanceTo(next.point) < .89);
+          block.userData.surfacePoint.distanceTo(next.point) < 1.05);
         if (obstacle) {
           if (!pushTetraBlock(obstacle, delta)) return false;
         } else {
@@ -2246,12 +2358,12 @@
         block.userData.faceIndex = destination.faceIndex;
         block.userData.surfacePoint.copy(destination.point);
         const nextFace = tetraFaces[destination.faceIndex];
-        block.position.copy(destination.point).addScaledVector(nextFace.normal, .02);
+        block.position.copy(roundedTetraPoint(destination.point)).addScaledVector(nextFace.normal, .02);
         block.userData.targetQuaternion = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),nextFace.normal);
         if (pad && pad.color === block.userData.block.color &&
           tetraPoint(pad.face, pad.bary).distanceTo(destination.point) < .38) {
           block.userData.surfacePoint.copy(tetraPoint(pad.face, pad.bary));
-          block.position.copy(block.userData.surfacePoint).addScaledVector(nextFace.normal, .02);
+          block.position.copy(roundedTetraPoint(block.userData.surfacePoint)).addScaledVector(nextFace.normal, .02);
           completeBlock(block);
         }
         return true;
@@ -2294,35 +2406,49 @@
         return true;
       }
       function updateMouseFacing(dt) {
-        if (stageData && (stageData.tetra || stageData.cube)) return;
-        if (hasMouseTarget) {
-          lookRaycaster.setFromCamera(mouseNdc, camera);
-          const target = new THREE.Vector3();
-          if (lookRaycaster.ray.intersectPlane(lookPlane, target)) {
-            const dx = target.x - player.position.x;
-            const dz = target.z - player.position.z;
-            if (Math.hypot(dx, dz) > .12) targetFacing = Math.atan2(-dx, -dz);
-          }
-        } else {
-          const direction = movementDirection();
-          if (direction) targetFacing = Math.atan2(-direction.x, -direction.z);
+        const face = stageData && stageData.tetra && tetraFaces[tetraFaceIndex]
+          ? tetraFaces[tetraFaceIndex]
+          : stageData && stageData.cube && cubeFaces[cubeFaceIndex]
+            ? cubeFaces[cubeFaceIndex]
+            : null;
+        const basis = faceMovementBasis(face);
+        let facing = basis.forward;
+        if (!shiftLock) {
+          // 시프트 락이 꺼져 있으면 이동 방향을, 켜져 있으면 마우스가 가리키는 방향을 바라본다.
+          const f = (keys.has("w") || keys.has("arrowup") ? 1 : 0) - (keys.has("s") || keys.has("arrowdown") ? 1 : 0);
+          const s = (keys.has("d") || keys.has("arrowright") ? 1 : 0) - (keys.has("a") || keys.has("arrowleft") ? 1 : 0);
+          if (!f && !s) return;
+          facing = basis.forward.clone().multiplyScalar(f).addScaledVector(basis.right, s).normalize();
         }
-        const difference = Math.atan2(
-          Math.sin(targetFacing - player.rotation.y),
-          Math.cos(targetFacing - player.rotation.y)
-        );
-        player.rotation.y += difference * (1 - Math.exp(-10 * dt));
+        if (face) {
+          // 위쪽은 보간된 중력 방향을 써서 면 전환 시 자세가 부드럽게 돌아가게 한다.
+          const up = smoothedUp;
+          const right = basis.right.clone().projectOnPlane(up);
+          const forward = facing.clone().projectOnPlane(up);
+          if (right.lengthSq() < 1e-6 || forward.lengthSq() < 1e-6) return;
+          right.normalize();
+          forward.normalize();
+          const aimQuaternion = new THREE.Quaternion().setFromRotationMatrix(
+            new THREE.Matrix4().makeBasis(right, up, forward.clone().negate())
+          );
+          if (stageData.cube) cubeTargetQuaternion.copy(aimQuaternion);
+          else tetraTargetQuaternion.copy(aimQuaternion);
+        } else {
+          targetFacing = Math.atan2(-facing.x, -facing.z);
+          const difference = Math.atan2(
+            Math.sin(targetFacing - player.rotation.y),
+            Math.cos(targetFacing - player.rotation.y)
+          );
+          player.rotation.y += difference * (1 - Math.exp(-10 * dt));
+        }
       }
       function movementDirection() {
         const forwardAmount = (keys.has("w") || keys.has("arrowup") ? 1 : 0) - (keys.has("s") || keys.has("arrowdown") ? 1 : 0);
         const sideAmount = (keys.has("d") || keys.has("arrowright") ? 1 : 0) - (keys.has("a") || keys.has("arrowleft") ? 1 : 0);
         if (!forwardAmount && !sideAmount) return null;
-        const forwardX = -Math.sin(cameraState.yaw);
-        const forwardZ = -Math.cos(cameraState.yaw);
-        const rightX = Math.cos(cameraState.yaw);
-        const rightZ = -Math.sin(cameraState.yaw);
-        let x = forwardX * forwardAmount + rightX * sideAmount;
-        let z = forwardZ * forwardAmount + rightZ * sideAmount;
+        const basis = faceMovementBasis(null);
+        let x = basis.forward.x * forwardAmount + basis.right.x * sideAmount;
+        let z = basis.forward.z * forwardAmount + basis.right.z * sideAmount;
         const length = Math.hypot(x, z);
         if (length > 0) {
           x /= length;
@@ -2352,13 +2478,13 @@
         if (Math.abs(event.clientX - cameraState.downX) + Math.abs(event.clientY - cameraState.downY) > 4) cameraState.moved = true;
         cameraState.lastX = event.clientX;
         cameraState.lastY = event.clientY;
-        cameraState.yaw -= dx * .006;
-        cameraState.pitch = THREE.MathUtils.clamp(cameraState.pitch + dy * .004, .18, 1.12);
+        cameraState.yaw += dx * .006;
+        cameraState.pitch -= dy * .004;
       });
       renderer.domElement.addEventListener("pointerleave", () => { hasMouseTarget = false; });
       renderer.domElement.addEventListener("pointerup", () => { cameraState.dragging = false; });
       renderer.domElement.addEventListener("wheel", (event) => {
-        cameraState.distance = THREE.MathUtils.clamp(cameraState.distance + event.deltaY * .006, 7, 16);
+        cameraState.distance = THREE.MathUtils.clamp(cameraState.distance + event.deltaY * .006, 4, 40);
       }, { passive: true });
       renderer.domElement.addEventListener("touchmove", (event) => {
         if (event.touches.length === 2) {
@@ -2368,14 +2494,30 @@
           );
           if (renderer.domElement.dataset.touchDistance) {
             const previous = Number(renderer.domElement.dataset.touchDistance);
-            cameraState.distance = THREE.MathUtils.clamp(cameraState.distance + (previous - distance) * .025, 7, 16);
+            cameraState.distance = THREE.MathUtils.clamp(cameraState.distance + (previous - distance) * .025, 4, 40);
           }
           renderer.domElement.dataset.touchDistance = String(distance);
         }
       }, { passive: true });
       renderer.domElement.addEventListener("touchend", () => delete renderer.domElement.dataset.touchDistance);
+      function toggleFirstPerson() {
+        firstPerson = !firstPerson;
+        notify(firstPerson ? "1인칭 시점으로 전환했어요." : "3인칭 시점으로 전환했어요.");
+      }
+      function toggleShiftLock() {
+        shiftLock = !shiftLock;
+        notify(shiftLock ? "시프트 락: 마우스가 가리키는 방향을 바라봅니다." : "시프트 락을 해제했어요.");
+      }
       window.addEventListener("keydown", (event) => {
         const key = event.key.toLowerCase();
+        if (key === "v" && !event.repeat) {
+          toggleFirstPerson();
+          event.preventDefault();
+        }
+        if (key === "shift" && !event.repeat) {
+          toggleShiftLock();
+          event.preventDefault();
+        }
         if (key === "escape") {
           if (gameState === "playing") {
             showOnlyScreen("pause-screen");
@@ -2401,6 +2543,7 @@
       document.querySelectorAll("[data-open-help]").forEach((button) => button.addEventListener("click", openHelp));
       document.querySelectorAll("[data-open-custom]").forEach((button) => button.addEventListener("click", openCustomization));
       document.querySelectorAll("[data-open-wardrobe]").forEach((button) => button.addEventListener("click", openWardrobe));
+      document.getElementById("view-button").addEventListener("click", toggleFirstPerson);
       document.getElementById("play-button").addEventListener("click", () => startGame(lastPlayedStage));
       document.getElementById("new-game-button").addEventListener("click", () => startGame(0));
       document.getElementById("stage-select-button").addEventListener("click", openStageSelect);
@@ -2439,6 +2582,15 @@
       function animate() {
         requestAnimationFrame(animate);
         const dt = Math.min(clock.getDelta(), .05);
+        // 면이 바뀌면 중력 방향(캐릭터의 위쪽)을 즉시 바꾸지 않고 부드럽게 보간한다.
+        const targetUp = stageData && stageData.tetra && tetraFaces[tetraFaceIndex]
+          ? tetraFaces[tetraFaceIndex].normal
+          : stageData && stageData.cube && cubeFaces[cubeFaceIndex]
+            ? cubeFaces[cubeFaceIndex].normal
+            : new THREE.Vector3(0, 1, 0);
+        smoothedUp.lerp(targetUp, 1 - Math.exp(-8 * dt)).normalize();
+        if (stageData && stageData.cube) cubeGravity.copy(smoothedUp).multiplyScalar(-9.8);
+        if (stageData && stageData.tetra) tetraGravity.copy(smoothedUp).multiplyScalar(-9.8);
         pushMessageCooldown = Math.max(0, pushMessageCooldown - dt);
         if (gameState === "menu") cameraState.yaw += dt * .12;
         if (gameState === "playing") {
@@ -2461,7 +2613,7 @@
         if (gameState === "battleOver") updateBattleDefeat(dt);
         if (stageData.tetra && tetraFaces[tetraFaceIndex]) {
           const blend = 1 - Math.exp(-10 * dt);
-          tetraVisualPosition.lerp(tetraSurfacePosition, blend);
+          tetraVisualPosition.lerp(roundedTetraPoint(tetraSurfacePosition), blend);
           player.position.copy(tetraVisualPosition);
           player.quaternion.slerp(tetraTargetQuaternion, blend);
           tetraCameraUp.lerp(tetraFaces[tetraFaceIndex].normal, blend).normalize();
@@ -2484,20 +2636,22 @@
         }
         blockMeshes.forEach((block) => {
           if (stageData.cube && cubeFaces[block.userData.faceIndex]) {
-            if (block.userData.targetSurfacePoint) {
-              const targetPosition = block.userData.targetSurfacePoint.clone()
-                .addScaledVector(cubeFaces[block.userData.faceIndex].normal, .46);
+            if (block.userData.targetLogicalPoint) {
+              const logical = block.userData.targetLogicalPoint;
+              const surfaceNormal = cubeSurfaceNormal(logical);
+              const targetPosition = roundedCubePoint(logical).addScaledVector(surfaceNormal, .46);
               block.position.lerp(targetPosition, 1 - Math.exp(-14 * dt));
-            }
-            if (block.userData.targetQuaternion) {
-              block.quaternion.slerp(block.userData.targetQuaternion, 1 - Math.exp(-12 * dt));
+              block.quaternion.slerp(
+                new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0), surfaceNormal),
+                1 - Math.exp(-12 * dt));
             }
           } else {
             if (block.userData.targetQuaternion) {
               block.quaternion.slerp(block.userData.targetQuaternion, 1 - Math.exp(-10 * dt));
+            } else {
+              block.rotation.x = THREE.MathUtils.damp(block.rotation.x, 0, 7, dt);
+              block.rotation.z = THREE.MathUtils.damp(block.rotation.z, 0, 7, dt);
             }
-            block.rotation.x = THREE.MathUtils.damp(block.rotation.x, 0, 7, dt);
-            block.rotation.z = THREE.MathUtils.damp(block.rotation.z, 0, 7, dt);
           }
           if (block.userData.disappearing) {
             block.userData.disappearTime += dt;
@@ -2513,8 +2667,10 @@
               block.userData.disappearing = false;
             }
           }
-          block.rotation.x = THREE.MathUtils.damp(block.rotation.x, 0, 7, dt);
-          block.rotation.z = THREE.MathUtils.damp(block.rotation.z, 0, 7, dt);
+          if (!block.userData.targetQuaternion) {
+            block.rotation.x = THREE.MathUtils.damp(block.rotation.x, 0, 7, dt);
+            block.rotation.z = THREE.MathUtils.damp(block.rotation.z, 0, 7, dt);
+          }
         });
         const walking = gameState === "playing" && movementDirection();
         body.position.y = THREE.MathUtils.damp(
