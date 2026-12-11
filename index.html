@@ -1,0 +1,2553 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>컬러 큐브 | 시점 퍼즐</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
+  <link rel="preload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js" as="script" crossorigin>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, "Segoe UI", "Noto Sans KR", sans-serif;
+      background: #10131d;
+      color: #f5f6fa;
+      font-synthesis: none;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 320px; min-height: 100vh; overflow: hidden; }
+    #game { position: fixed; inset: 0; }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    .hud { position: fixed; z-index: 2; pointer-events: none; }
+    .topbar {
+      top: 24px; left: 28px; right: 28px; display: flex;
+      align-items: flex-start; justify-content: space-between;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-mark {
+      width: 42px; height: 42px; border-radius: 13px;
+      display: grid; place-items: center; font-size: 21px;
+      background: linear-gradient(145deg, #a18bff, #6658d8);
+      box-shadow: 0 8px 26px #7564eb55;
+    }
+    h1 { margin: 0; font-size: 17px; letter-spacing: -.3px; }
+    .subtitle { margin-top: 4px; color: #9da4b8; font-size: 12px; }
+    .top-actions { display: flex; align-items: center; gap: 9px; }
+    .counter, .icon-button {
+      padding: 11px 15px; border: 1px solid #ffffff1b; border-radius: 13px;
+      background: #151927cf; backdrop-filter: blur(12px); font-size: 13px;
+    }
+    .counter strong { color: #c5b9ff; font-size: 17px; }
+    #battle-counter { display: none; color: #d7dbea; }
+    #battle-counter strong { color: #ff8293; }
+    .icon-button { pointer-events: auto; padding: 10px 13px; }
+    .panel {
+      left: 28px; bottom: 26px; width: min(390px, calc(100vw - 56px));
+      padding: 17px 19px; border: 1px solid #ffffff1b; border-radius: 17px;
+      background: #151927dd; backdrop-filter: blur(14px);
+      box-shadow: 0 12px 40px #0005;
+    }
+    .panel-title { display: flex; align-items: center; gap: 9px; font-size: 13px; font-weight: 700; }
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #9f8cff; box-shadow: 0 0 12px #9f8cff; }
+    #message { min-height: 20px; margin: 8px 0 12px; color: #aeb4c6; font-size: 12px; line-height: 1.55; }
+    .keys { display: flex; flex-wrap: wrap; gap: 7px; color: #aeb4c6; font-size: 11px; }
+    kbd {
+      display: inline-block; padding: 4px 7px; border: 1px solid #ffffff20;
+      border-radius: 6px; background: #ffffff0a; color: #e4e6ed;
+      font: inherit; margin-right: 4px;
+    }
+    .toast {
+      position: fixed; z-index: 4; left: 50%; top: 25%; transform: translate(-50%, -8px);
+      opacity: 0; pointer-events: none; padding: 12px 18px; border-radius: 12px;
+      background: #191d2bdc; border: 1px solid #ffffff20; color: white;
+      font-size: 13px; transition: .2s ease; text-align: center;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+    .screen {
+      display: none; position: fixed; z-index: 5; inset: 0; place-items: center;
+      padding: 18px; background: #0c0f18b8; backdrop-filter: blur(8px);
+    }
+    .screen.visible { display: grid; }
+    .screen.visible#menu-screen {
+      display: flex; align-items: center; justify-content: flex-start;
+      padding: 34px; background: linear-gradient(90deg, #0c0f18e8 0%, #0c0f18b8 36%, #0c0f1840 70%, transparent);
+      backdrop-filter: none;
+    }
+    .card {
+      width: min(440px, 100%); padding: 32px;
+      border: 1px solid #ffffff24; border-radius: 24px; background: #191e2df2;
+      box-shadow: 0 25px 80px #0008; text-align: center;
+    }
+    .menu-card {
+      width: min(460px, 100%); padding: 34px;
+      border-color: #ffffff21; background: linear-gradient(145deg, #171c2aee, #10131dde);
+      text-align: left;
+    }
+    .menu-card .card-icon { color: #b6a8ff; }
+    .menu-card h2 { font-size: 34px; letter-spacing: -.8px; }
+    .menu-card p { margin-bottom: 15px; }
+    .last-stage {
+      margin: 0 0 20px; padding: 11px 13px; border-radius: 10px;
+      background: #ffffff0a; color: #c6cada; font-size: 12px;
+    }
+    .menu-buttons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .menu-buttons button { padding: 11px 8px; }
+    .menu-buttons .primary { grid-column: 1 / -1; padding: 13px 15px; font-size: 14px; font-weight: 700; }
+    .stage-options { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; margin: 18px 0 22px; }
+    #stage-select-screen .card {
+      max-height: calc(100vh - 36px);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      touch-action: pan-y;
+    }
+    .stage-option { text-align: left; min-height: 65px; background: #ffffff0b; border: 1px solid #ffffff1a; }
+    .stage-option:hover { border-color: #9c8dff; }
+    .stage-option strong { display: block; font-size: 13px; }
+    .stage-option span { display: block; margin-top: 5px; color: #aeb4c6; font-size: 10px; line-height: 1.4; }
+    .card-icon { font-size: 42px; }
+    .card h2 { margin: 12px 0 8px; font-size: 25px; }
+    .card p { margin: 0 0 22px; color: #aeb4c6; font-size: 13px; line-height: 1.7; }
+    .buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 9px; }
+    button {
+      border: 0; border-radius: 10px; padding: 11px 17px;
+      background: #8876fa; color: white; font: inherit; font-size: 13px;
+      cursor: pointer; pointer-events: auto;
+    }
+    button:hover { background: #9c8dff; }
+    button.secondary { background: #ffffff12; border: 1px solid #ffffff20; color: #e7e8ef; }
+    button.secondary:hover { background: #ffffff20; }
+    .instructions { text-align: left; margin: 12px 0 22px; }
+    .instructions div { padding: 9px 0; border-bottom: 1px solid #ffffff12; color: #c6cada; font-size: 13px; }
+    .instructions kbd { min-width: 58px; text-align: center; }
+    #tutorial-next { display: none; margin: 0 0 4px; padding: 7px 12px; font-size: 11px; }
+    .skin-options { display: grid; gap: 9px; margin: 18px 0 22px; text-align: left; }
+    .skin-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; background: #ffffff0b; border: 1px solid #ffffff1a; }
+    .skin-option.selected { border-color: #9c8dff; box-shadow: inset 0 0 0 1px #9c8dff55; }
+    .skin-option:disabled { opacity: .48; cursor: not-allowed; }
+    .skin-name { font-weight: 700; }
+    .skin-description { display: block; margin-top: 4px; color: #aeb4c6; font-size: 11px; font-weight: 400; }
+    .skin-status { white-space: nowrap; color: #c5b9ff; font-size: 11px; }
+    .loading { position: fixed; inset: 0; display: grid; place-items: center; color: #c6cada; font-size: 14px; z-index: 8; background: #10131d; }
+    .touch-pad { display: none; position: fixed; right: 16px; bottom: 18px; z-index: 3; grid-template-columns: repeat(3, 43px); grid-template-rows: repeat(2, 43px); gap: 5px; }
+    .touch-pad button { padding: 0; font-size: 19px; background: #171b2bd9; border: 1px solid #ffffff26; }
+    .touch-pad [data-move="w"] { grid-column: 2; }
+    .touch-pad [data-move="a"] { grid-column: 1; grid-row: 2; }
+    .touch-pad [data-move="s"] { grid-column: 2; grid-row: 2; }
+    .touch-pad [data-move="d"] { grid-column: 3; grid-row: 2; }
+    @media (pointer: coarse) { .touch-pad.visible { display: grid; } }
+    @media (max-width: 600px) {
+      .topbar { top: 14px; left: 14px; right: 14px; }
+      .panel { left: 12px; bottom: 12px; width: min(330px, calc(100vw - 130px)); padding: 13px; }
+      .panel .keys { display: none; }
+      .subtitle { font-size: 11px; }
+      .counter { padding: 9px 11px; font-size: 11px; }
+      .icon-button { padding: 9px 11px; }
+      .card { padding: 26px 20px; }
+      .screen.visible#menu-screen { align-items: flex-end; padding: 14px; }
+      .menu-card { padding: 22px; }
+      .menu-card h2 { font-size: 27px; }
+      .menu-card .card-icon { font-size: 30px; }
+      .last-stage { margin-bottom: 12px; }
+      .menu-buttons button { font-size: 11px; padding: 10px 5px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="game"></div>
+  <div class="loading" id="loading">퍼즐을 불러오는 중…</div>
+  <header class="hud topbar" id="hud">
+    <div class="brand">
+      <div class="brand-mark">◇</div>
+      <div><h1>컬러 큐브</h1><div class="subtitle" id="stage-title">스테이지 1</div></div>
+    </div>
+    <div class="top-actions">
+      <div class="counter" id="goal-counter"><strong id="score">0</strong><span id="goal-count"> / 3 도착</span></div>
+      <div class="counter" id="battle-counter"><strong id="battle-health">100</strong> HP · <span id="battle-time">02:00</span></div>
+      <button class="icon-button" id="pause-button" aria-label="일시정지">Ⅱ</button>
+    </div>
+  </header>
+  <section class="hud panel" id="hud-panel">
+    <div class="panel-title"><span class="status-dot"></span><span>미션 브리핑</span></div>
+    <p id="message">캐릭터로 같은 색 큐브를 밀어 색깔 발판에 놓으세요.</p>
+    <button class="secondary" id="tutorial-next">다음 단계</button>
+    <div class="keys">
+      <span><kbd>WASD</kbd>부드럽게 걷기 · 밀기</span>
+      <span><kbd>드래그</kbd>시점 회전</span>
+      <span><kbd>ESC</kbd>일시정지</span>
+    </div>
+  </section>
+  <div class="touch-pad" id="touch-pad">
+    <button data-move="w" aria-label="앞으로">↑</button>
+    <button data-move="a" aria-label="왼쪽">←</button>
+    <button data-move="s" aria-label="뒤로">↓</button>
+    <button data-move="d" aria-label="오른쪽">→</button>
+  </div>
+  <div class="toast" id="toast"></div>
+
+  <div class="screen visible" id="menu-screen">
+    <div class="card menu-card">
+      <div class="card-icon">◇</div>
+      <h2>컬러 큐브</h2>
+      <p>시점을 돌려 길을 찾고, 직접 큐브를 밀어 색깔 발판에 맞춰 보세요.</p>
+      <div class="last-stage" id="last-stage-label">마지막 플레이 맵 · 튜토리얼</div>
+      <div class="menu-buttons">
+        <button class="primary" id="play-button">플레이</button>
+        <button class="secondary" id="stage-select-button">스테이지 선택</button>
+        <button class="secondary" id="new-game-button">처음부터</button>
+        <button class="secondary" data-open-help>조작법</button>
+        <button class="secondary" data-open-wardrobe>옷장</button>
+        <button class="secondary" data-open-custom>블록 커스텀</button>
+      </div>
+    </div>
+  </div>
+  <div class="screen" id="stage-select-screen">
+    <div class="card">
+      <div class="card-icon">🗺️</div>
+      <h2>스테이지 선택</h2>
+      <p>플레이할 스테이지와 큐브 배열을 선택하세요.</p>
+      <div class="stage-options" id="stage-options"></div>
+      <div class="buttons"><button class="secondary" id="close-stage-select">메뉴로</button></div>
+    </div>
+  </div>
+  <div class="screen" id="help-screen">
+    <div class="card">
+      <div class="card-icon">🎮</div>
+      <h2>조작 방법</h2>
+      <div class="instructions">
+        <div><kbd>W A S D</kbd> 카메라 방향으로 부드럽게 걷기</div>
+        <div><kbd>큐브에 부딪히기</kbd> 앞쪽 칸으로 밀기</div>
+        <div><kbd>마우스 드래그</kbd> 카메라 시점 회전</div>
+        <div><kbd>휠 / 핀치</kbd> 카메라 줌</div>
+        <div><kbd>ESC</kbd> 일시정지 · 메뉴로 나가기</div>
+        <div><kbd>출구로 이동</kbd> 다음 스테이지로 진행</div>
+      </div>
+      <div class="buttons"><button id="close-help">확인</button></div>
+    </div>
+  </div>
+  <div class="screen" id="wardrobe-screen">
+    <div class="card">
+      <div class="card-icon">🧥</div>
+      <h2>옷장</h2>
+      <p>스테이지를 클리어해 캐릭터 의상을 해금하세요.</p>
+      <div class="skin-options" id="outfit-options"></div>
+      <div class="buttons"><button id="close-wardrobe">돌아가기</button></div>
+    </div>
+  </div>
+  <div class="screen" id="pause-screen">
+    <div class="card">
+      <div class="card-icon">Ⅱ</div>
+      <h2>잠시 멈춤</h2>
+      <p>언제든 게임을 멈추거나 처음부터 다시 할 수 있어요.</p>
+      <div class="buttons">
+        <button id="resume-button">계속하기</button>
+        <button class="secondary" id="pause-restart">다시 플레이</button>
+        <button class="secondary" id="pause-stage-select">스테이지 선택</button>
+        <button class="secondary" data-open-help>조작법</button>
+        <button class="secondary" data-open-wardrobe>옷장</button>
+        <button class="secondary" data-open-custom>블록 꾸미기</button>
+        <button class="secondary" id="pause-menu">메뉴로 돌아가기</button>
+      </div>
+    </div>
+  </div>
+  <div class="screen" id="custom-screen">
+    <div class="card">
+      <div class="card-icon">🎨</div>
+      <h2>블록 꾸미기</h2>
+      <p>스테이지를 클리어하면 새로운 큐브 외형이 해금됩니다.</p>
+      <div class="skin-options" id="skin-options"></div>
+      <div class="buttons"><button id="close-custom">돌아가기</button></div>
+    </div>
+  </div>
+  <div class="screen" id="stage-screen">
+    <div class="card">
+      <div class="card-icon" id="stage-icon">🚪</div>
+      <h2 id="stage-heading">출구가 열렸어요!</h2>
+      <p id="stage-message">문으로 들어가 다음 스테이지로 가세요.</p>
+      <div class="buttons">
+        <button id="next-button">다음 스테이지</button>
+        <button class="secondary" id="stage-restart">다시 플레이</button>
+        <button class="secondary" id="stage-menu">메뉴로 돌아가기</button>
+      </div>
+    </div>
+    <div class="screen" id="stuck-screen">
+      <div class="card">
+        <div class="card-icon">🧱</div>
+        <h2>큐브가 구석에 끼였어요</h2>
+        <p>벽에 닿아도 게임 오버는 아니에요. 벽을 따라 옆으로 밀 수 있습니다. 구석에 완전히 끼인 경우에만 다시 시작하면 돼요.</p>
+        <div class="buttons">
+          <button id="stuck-restart">스테이지 다시 시작</button>
+          <button class="secondary" id="stuck-menu">메뉴로 돌아가기</button>
+        </div>
+        <div class="screen" id="battle-over-screen">
+          <div class="card">
+            <div class="card-icon">🛡️</div>
+            <h2>방어선이 무너졌어요</h2>
+            <p>상자 구역에서 새 엄폐물을 가져와 다시 방어해 보세요.</p>
+            <div class="buttons">
+              <button id="battle-restart">다시 도전</button>
+              <button class="secondary" id="battle-menu">메뉴로 돌아가기</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/three@0.160.0/build/three.min.js'"></script>
+  <script>
+    (() => {
+      const THREE = window.THREE;
+      const loading = document.getElementById("loading");
+      if (!THREE) {
+        loading.textContent = "게임 엔진을 불러오지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.";
+        return;
+      }
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x10131d);
+      scene.fog = new THREE.Fog(0x10131d, 15, 31);
+      const camera = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, 0.1, 100);
+      const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
+      renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+      renderer.setSize(innerWidth, innerHeight);
+      renderer.shadowMap.enabled = false;
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.15;
+      document.getElementById("game").appendChild(renderer.domElement);
+      const boardGroup = new THREE.Group();
+      scene.add(boardGroup);
+      const tetraVertexPositions = [
+        new THREE.Vector3(0, 3.8, 0),
+        new THREE.Vector3(-3.3, -1.9, -2.86),
+        new THREE.Vector3(3.3, -1.9, -2.86),
+        new THREE.Vector3(0, -1.9, 3.8)
+      ];
+      const tetraFaceIndices = [[0,1,2],[0,2,3],[0,3,1],[1,3,2]];
+
+      scene.add(new THREE.HemisphereLight(0xc9d4ff, 0x24283a, 2.1));
+      const sun = new THREE.DirectionalLight(0xffe6c6, 3.2);
+      sun.position.set(-5, 11, 7);
+      scene.add(sun);
+
+      const board = { minX: -4, maxX: 4, minZ: -3, maxZ: 3 };
+      const grid = new THREE.GridHelper(10, 10, 0x565d77, 0x34394d);
+      grid.position.y = 0.015;
+      grid.material.transparent = true;
+      grid.material.opacity = 0.82;
+      grid.material.depthWrite = false;
+      boardGroup.add(grid);
+      const ground = new THREE.Mesh(
+        new THREE.BoxGeometry(10.5, 0.35, 8.5),
+        new THREE.MeshStandardMaterial({ color: 0x222738, roughness: .85 })
+      );
+      ground.position.set(0, -.22, 0);
+      ground.receiveShadow = true;
+      boardGroup.add(ground);
+
+      const edgeMat = new THREE.MeshStandardMaterial({ color: 0x33394c, roughness: .7 });
+      [
+        [0, .05, -4.18, 10.6, .35, .18], [0, .05, 4.18, 10.6, .35, .18],
+        [-5.18, .05, 0, .18, .35, 8.5], [5.18, .05, 0, .18, .35, 8.5]
+      ].forEach(([x,y,z,sx,sy,sz]) => {
+        const wall = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), edgeMat);
+        wall.position.set(x,y,z);
+        wall.castShadow = true;
+        wall.receiveShadow = true;
+        boardGroup.add(wall);
+      });
+
+      const colors = {
+        coral: { value: 0xff647c, label: "코랄" },
+        cyan: { value: 0x45d9d0, label: "민트" },
+        gold: { value: 0xffc857, label: "골드" },
+        violet: { value: 0xa78bfa, label: "보라" }
+      };
+      const stages = [
+        {
+          tutorial: true,
+          brief: "WASD 이동, 시점 조작, 큐브 밀기를 배우는 첫 스테이지.",
+          blocks: [{color:"coral",x:-3,z:2}],
+          pads: [{color:"coral",x:4,z:-3}]
+        },
+        {
+          brief: "세 개의 큐브를 밀어 각자 같은 색 발판에 놓으세요.",
+          blocks: [{color:"coral",x:-4,z:-2},{color:"cyan",x:4,z:-2},{color:"gold",x:0,z:2}],
+          pads: [{color:"coral",x:4,z:3},{color:"cyan",x:-4,z:3},{color:"gold",x:2,z:-2}]
+        },
+        {
+          brief: "같은 색으로 붙어 한 덩어리가 된 도미노 큐브를 목표 배열로 밀어 주세요.",
+          blocks: [{color:"coral",x:-2,z:1},{color:"coral",x:-1,z:1}],
+          pads: [{color:"coral",x:2,z:-1},{color:"coral",x:3,z:-1}]
+        },
+        {
+          brief: "같은 색 한 덩어리인 ㄱ자 큐브 세 개와 떨어진 큐브 하나를 목표에 맞춰 주세요.",
+          blocks: [{color:"coral",x:-2,z:-1},{color:"coral",x:-1,z:-1},{color:"coral",x:-2,z:0},{color:"violet",x:-4,z:2}],
+          pads: [{color:"coral",x:2,z:1},{color:"coral",x:3,z:1},{color:"coral",x:2,z:2},{color:"violet",x:4,z:-2}]
+        },
+        {
+          brief: "같은 색 한 덩어리인 큐브 세 개를 일자 배열 그대로 목표에 밀어 넣으세요.",
+          blocks: [{color:"coral",x:-2,z:1},{color:"coral",x:-1,z:1},{color:"coral",x:0,z:1}],
+          pads: [{color:"coral",x:1,z:-2},{color:"coral",x:2,z:-2},{color:"coral",x:3,z:-2}]
+        },
+        {
+          brief: "포탑 없이 ㄱ자 한 덩어리와 도미노 두 덩어리를 각각 같은 색 발판에 옮기세요.",
+          blocks: [
+            {color:"coral",x:-3,z:1},{color:"coral",x:-2,z:1},{color:"coral",x:-3,z:2},
+            {color:"cyan",x:1,z:2},{color:"cyan",x:2,z:2},
+            {color:"gold",x:1,z:-2},{color:"gold",x:2,z:-2}
+          ],
+          pads: [
+            {color:"coral",x:2,z:-1},{color:"coral",x:3,z:-1},{color:"coral",x:2,z:0},
+            {color:"cyan",x:-3,z:-2},{color:"cyan",x:-2,z:-2},
+            {color:"gold",x:0,z:3},{color:"gold",x:1,z:3}
+          ]
+        },
+        {
+          tetra: true,
+          brief: "정사면체 네 면을 건너세요. 시점에 맞춰 WASD가 바뀌고, 일정한 중력이 캐릭터를 면에 붙잡아 줍니다.",
+          blocks: [{color:"coral",face:0,bary:[.34,.33,.33]}],
+          pads: [{color:"coral",face:3,bary:[.34,.33,.33]}],
+          startFace: 0,
+          door: { face: 0, bary: [.18,.41,.41] }
+        },
+        {
+          tetra: true,
+          brief: "세 개의 가림막을 피하며 사면을 건너 목표를 찾아보세요.",
+          blocks: [{color:"cyan",face:1,bary:[.3,.35,.35]}],
+          pads: [{color:"cyan",face:2,bary:[.3,.35,.35]}],
+          startFace: 0,
+          door: { face: 0, bary: [.18,.41,.41] },
+          obstacles: [
+            {face:0,bary:[.42,.48,.1]}, {face:1,bary:[.68,.16,.16]}, {face:3,bary:[.25,.4,.35]}
+          ]
+        },
+        {
+          tetra: true,
+          brief: "네 개의 가림막 사이를 지나 보라색 삼각 큐브를 목표로 밀어 주세요.",
+          blocks: [{color:"violet",face:3,bary:[.3,.35,.35]}],
+          pads: [{color:"violet",face:1,bary:[.3,.35,.35]}],
+          startFace: 0,
+          door: { face: 0, bary: [.18,.41,.41] },
+          obstacles: [
+            {face:0,bary:[.12,.76,.12]}, {face:1,bary:[.12,.12,.76]},
+            {face:2,bary:[.76,.12,.12]}, {face:3,bary:[.12,.76,.12]}
+          ]
+        },
+        {
+          survival: true,
+          brief: "2분 생존! 피격 시 10 감소, 5초마다 1 회복. 상자 구역에서 무한 보급(보통 25 HP, 흰색 20%·50 HP)을 밀어 방어하세요. E 키로 상자를 들어 원하는 곳에 놓을 수도 있어요.",
+          blocks: [],
+          pads: [],
+          obstacles: [
+            {x:-3,z:-2.2,width:1.6,rotation:-.67},
+            {x:3,z:-2.2,width:1.6,rotation:.67},
+            {x:-3,z:2.2,width:1.6,rotation:.67},
+            {x:3,z:2.2,width:1.6,rotation:-.67}
+          ]
+        },
+        {
+          cube: true,
+          brief: "포탑 잔해를 뒤로하고 정육면체의 여섯 면을 건너 사각형 출구를 찾으세요.",
+          blocks: [{color:"violet",face:0,u:-1.0,v:-.8}],
+          pads: [{color:"violet",face:3,u:1.0,v:.8}],
+          obstacles: [
+            {face:0,u:0,v:1.8},
+            {face:2,u:1.2,v:-.8},
+            {face:4,u:-1.4,v:.4}
+          ],
+          startFace: 0,
+          door: { face: 0, bary: [.18,.41,.41] },
+          obstacles: [
+            {face:1,bary:[.25,.4,.35]}, {face:2,bary:[.25,.4,.35]}, {face:3,bary:[.25,.4,.35]}
+          ]
+        }
+      ];
+
+      const player = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.CapsuleGeometry(.28, .55, 5, 10),
+        new THREE.MeshStandardMaterial({ color: 0xb9aaff, roughness: .55 })
+      );
+      body.position.y = .57;
+      body.castShadow = true;
+      player.add(body);
+      const head = new THREE.Mesh(
+        new THREE.SphereGeometry(.19, 20, 16),
+        new THREE.MeshStandardMaterial({ color: 0xf0eaff, roughness: .46 })
+      );
+      head.position.set(0, 1.1, -.02);
+      head.castShadow = true;
+      player.add(head);
+      const face = new THREE.Mesh(new THREE.SphereGeometry(.055, 12, 10), new THREE.MeshBasicMaterial({ color: 0x34304b }));
+      face.position.set(0, .01, -.17);
+      head.add(face);
+      scene.add(player);
+
+      const cameraState = { yaw: .72, pitch: .48, distance: 10.8, dragging: false, downX: 0, downY: 0, lastX: 0, lastY: 0, moved: false };
+      const keys = new Set();
+      let stageIndex = 0;
+      let stageData = null;
+      let blockMeshes = [];
+      let padMeshes = [];
+      let door = null;
+      let turret = null;
+      let turretShots = [];
+      let turretFireTimer = 0;
+      let tetraGroup = null;
+      let tetraFaces = [];
+      let tetraFaceIndex = 0;
+      let tetraSurfacePosition = new THREE.Vector3();
+      let tetraGravity = new THREE.Vector3(0, -9.8, 0);
+      let tetraTargetQuaternion = new THREE.Quaternion();
+      let tetraCameraUp = new THREE.Vector3(0, 1, 0);
+      let tetraPoseInitialized = false;
+      let tetraVisualPosition = new THREE.Vector3();
+      let cubeGroup = null;
+      let cubeFaces = [];
+      let cubeFaceIndex = 0;
+      let cubeU = 0;
+      let cubeV = 0;
+      let cubeTargetQuaternion = new THREE.Quaternion();
+      let cubeCameraUp = new THREE.Vector3(0, 1, 0);
+      let cubeGravity = new THREE.Vector3(0, -9.8, 0);
+      let cubeVisualPosition = new THREE.Vector3();
+      let cubePoseInitialized = false;
+      let coverMeshes = [];
+      let battleTurrets = [];
+      let battleFireTimer = 0;
+      let battleTurretIndex = 0;
+      let battleTime = 120;
+      let battleHealth = 100;
+      let battleHealTimer = 0;
+      let battleDamageCooldown = 0;
+      let battleSpawnTimer = 0;
+      let battleEndingTime = 0;
+      let battleSpawnCount = 0;
+      let battleSpawnZone = null;
+      let battleDeathTime = 0;
+      let carriedBattleBox = null;
+      const knockbackVelocity = { x: 0, z: 0 };
+      const skinStorageKey = "colorCubeSelectedSkin";
+      const unlockStorageKey = "colorCubeUnlockedStages";
+      const skins = [
+        { id: "classic", name: "클래식", description: "기본 컬러 큐브", unlockAfter: 0 },
+        { id: "metal", name: "크롬 메탈", description: "빛나는 금속 표면", unlockAfter: 1 },
+        { id: "crystal", name: "프리즘 크리스탈", description: "각진 보석 외형", unlockAfter: 2 }
+      ];
+      const outfits = [
+        { id: "lavender", name: "라벤더", description: "기본 캐릭터 의상", color: 0xb9aaff, unlockAfter: 0 },
+        { id: "coral", name: "코랄", description: "따뜻한 산호빛 의상", color: 0xff8293, unlockAfter: 1 },
+        { id: "mint", name: "민트", description: "산뜻한 민트빛 의상", color: 0x55d8cc, unlockAfter: 2 },
+        { id: "gold", name: "골드", description: "반짝이는 금빛 의상", color: 0xffc857, unlockAfter: 3 }
+      ];
+      let selectedSkin = localStorage.getItem(skinStorageKey) || "classic";
+      let unlockedStages = Number(localStorage.getItem(unlockStorageKey)) || 0;
+      const outfitStorageKey = "colorCubeSelectedOutfit";
+      const lastStageStorageKey = "colorCubeLastPlayedStage";
+      let selectedOutfit = localStorage.getItem(outfitStorageKey) || "lavender";
+      let lastPlayedStage = Number(localStorage.getItem(lastStageStorageKey)) || 0;
+      if (!skins.some((skin) => skin.id === selectedSkin)) selectedSkin = "classic";
+      if (!outfits.some((outfit) => outfit.id === selectedOutfit)) selectedOutfit = "lavender";
+      if (!Number.isInteger(lastPlayedStage) || lastPlayedStage < 0 || lastPlayedStage >= stages.length) lastPlayedStage = 0;
+      let completed = 0;
+      let doorActive = false;
+      let gameState = "menu";
+      let tutorialStep = 0;
+      let tutorialPushed = false;
+      let pushMessageCooldown = 0;
+      let helpReturnState = "menu";
+      let customReturnState = "menu";
+      let wardrobeReturnState = "menu";
+      let stageSelectReturnState = "menu";
+      let hasMouseTarget = false;
+      let mouseNdc = new THREE.Vector2();
+      const lookRaycaster = new THREE.Raycaster();
+      const lookPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+      let targetFacing = 0;
+      let toastTimer;
+
+      function notify(text) {
+        const el = document.getElementById("toast");
+        el.textContent = text;
+        el.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove("show"), 1800);
+      }
+      function showOnlyScreen(name) {
+        ["menu-screen","stage-select-screen","help-screen","pause-screen","stage-screen","stuck-screen","battle-over-screen","custom-screen","wardrobe-screen"].forEach((id) =>
+          document.getElementById(id).classList.toggle("visible", id === name)
+        );
+      }
+      function setGameState(state) {
+        gameState = state;
+        const inGame = state === "playing" || state === "paused" || state === "stageComplete" || state === "battleEnding";
+        document.getElementById("hud").style.display = inGame ? "flex" : "none";
+        document.getElementById("hud-panel").style.display = state === "playing" ? "block" : "none";
+        const battleVisible = Boolean(stageData && stageData.survival && inGame);
+        document.getElementById("goal-counter").style.display = battleVisible ? "none" : "block";
+        document.getElementById("battle-counter").style.display = battleVisible ? "block" : "none";
+        document.getElementById("touch-pad").classList.toggle("visible", state === "playing");
+      }
+      function updateCamera() {
+        const surfaceUp = stageData && stageData.tetra
+          ? tetraCameraUp
+          : stageData && stageData.cube
+            ? cubeCameraUp
+            : new THREE.Vector3(0, 1, 0);
+        const target = player.position.clone().addScaledVector(surfaceUp, .28);
+        if (stageData && stageData.tetra && tetraFaces[tetraFaceIndex]) {
+          const outward = tetraCameraUp;
+          let tangent = new THREE.Vector3(0, 0, 1).projectOnPlane(outward).normalize();
+          if (tangent.lengthSq() < .001) tangent.set(1, 0, 0).projectOnPlane(outward).normalize();
+          const right = outward.clone().cross(tangent).normalize();
+          const horizontal = tangent.multiplyScalar(Math.cos(cameraState.yaw))
+            .addScaledVector(right, Math.sin(cameraState.yaw));
+          camera.up.copy(outward);
+          camera.position.copy(target)
+            .addScaledVector(horizontal, cameraState.distance * Math.cos(cameraState.pitch))
+            .addScaledVector(outward, cameraState.distance * Math.sin(cameraState.pitch));
+          camera.lookAt(target);
+          return;
+        }
+        if (stageData && stageData.cube && cubeFaces[cubeFaceIndex]) {
+          const outward = cubeCameraUp;
+          let tangent = new THREE.Vector3(0, 0, 1).projectOnPlane(outward).normalize();
+          if (tangent.lengthSq() < .001) tangent.set(1, 0, 0).projectOnPlane(outward).normalize();
+          const right = outward.clone().cross(tangent).normalize();
+          const horizontal = tangent.multiplyScalar(Math.cos(cameraState.yaw))
+            .addScaledVector(right, Math.sin(cameraState.yaw));
+          camera.up.copy(outward);
+          camera.position.copy(target)
+            .addScaledVector(horizontal, cameraState.distance * Math.cos(cameraState.pitch))
+            .addScaledVector(outward, cameraState.distance * Math.sin(cameraState.pitch));
+          camera.lookAt(target);
+          return;
+        }
+        camera.up.set(0, 1, 0);
+        camera.position.set(
+          target.x + Math.sin(cameraState.yaw) * Math.cos(cameraState.pitch) * cameraState.distance,
+          target.y + Math.sin(cameraState.pitch) * cameraState.distance,
+          target.z + Math.cos(cameraState.yaw) * Math.cos(cameraState.pitch) * cameraState.distance
+        );
+        camera.lookAt(target);
+      }
+      function tetraPoint(faceIndex, barycentric) {
+        const face = tetraFaces[faceIndex];
+        return face.vertices[0].clone().multiplyScalar(barycentric[0])
+          .addScaledVector(face.vertices[1], barycentric[1])
+          .addScaledVector(face.vertices[2], barycentric[2]);
+      }
+      function tetraBarycentric(point, face) {
+        const edgeA = face.vertices[1].clone().sub(face.vertices[0]);
+        const edgeB = face.vertices[2].clone().sub(face.vertices[0]);
+        const offset = point.clone().sub(face.vertices[0]);
+        const aa = edgeA.dot(edgeA);
+        const ab = edgeA.dot(edgeB);
+        const bb = edgeB.dot(edgeB);
+        const pa = offset.dot(edgeA);
+        const pb = offset.dot(edgeB);
+        const denominator = aa * bb - ab * ab;
+        const b = (bb * pa - ab * pb) / denominator;
+        const c = (aa * pb - ab * pa) / denominator;
+        return [1 - b - c, b, c];
+      }
+      function projectToTetraFace(point, face) {
+        return point.clone().addScaledVector(face.normal, -point.clone().sub(face.vertices[0]).dot(face.normal));
+      }
+      function buildTetrahedron() {
+        tetraGroup = new THREE.Group();
+        scene.add(tetraGroup);
+        const tetraCenter = tetraVertexPositions.reduce((sum, point) => sum.add(point), new THREE.Vector3()).multiplyScalar(.25);
+        tetraFaces = tetraFaceIndices.map((indices, index) => {
+          const vertices = indices.map((vertex) => tetraVertexPositions[vertex].clone());
+          let normal = vertices[1].clone().sub(vertices[0]).cross(vertices[2].clone().sub(vertices[0])).normalize();
+          const center = vertices[0].clone().add(vertices[1]).add(vertices[2]).multiplyScalar(1 / 3);
+          let reverseWinding = false;
+          if (normal.dot(center.clone().sub(tetraCenter)) < 0) {
+            normal.negate();
+            reverseWinding = true;
+          }
+          const geometry = new THREE.BufferGeometry();
+          geometry.setFromPoints(vertices);
+          geometry.setIndex(reverseWinding ? [0, 2, 1] : [0, 1, 2]);
+          geometry.computeVertexNormals();
+          const material = new THREE.MeshStandardMaterial({
+            color: [0x30374c,0x353b52,0x2d3448,0x394057][index],
+            emissive: 0x171c2d,
+            roughness: .82,
+            side: THREE.DoubleSide
+          });
+          const surface = new THREE.Mesh(geometry, material);
+          surface.receiveShadow = true;
+          tetraGroup.add(surface);
+          const face = {
+            index, vertices, normal, center,
+            basisU: vertices[1].clone().sub(vertices[0]).normalize(),
+            basisV: normal.clone().cross(vertices[1].clone().sub(vertices[0])).normalize(),
+            neighbors: [null, null, null]
+          };
+          return face;
+        });
+        const smoothShell = new THREE.Mesh(
+          new THREE.IcosahedronGeometry(4.35,3),
+          new THREE.MeshStandardMaterial({
+            color:0x30374c,
+            roughness:.82,
+            metalness:.04,
+            emissive:0x171c2d,
+            emissiveIntensity:.18,
+            side:THREE.DoubleSide
+          })
+        );
+        tetraGroup.add(smoothShell);
+        const edgeKey = (a, b) => [a,b].sort((left,right) => left-right).join(":");
+        const edgeMap = new Map();
+        tetraFaceIndices.forEach((indices, faceIndex) => {
+          indices.forEach((_, oppositeIndex) => {
+            const edgeVertices = indices.filter((__, index) => index !== oppositeIndex);
+            const key = edgeKey(edgeVertices[0], edgeVertices[1]);
+            const existing = edgeMap.get(key);
+            if (existing) {
+              tetraFaces[faceIndex].neighbors[oppositeIndex] = { index: existing.faceIndex, edgeIndex: existing.oppositeIndex };
+              tetraFaces[existing.faceIndex].neighbors[existing.oppositeIndex] = { index: faceIndex, edgeIndex: oppositeIndex };
+            } else {
+              edgeMap.set(key, { faceIndex, oppositeIndex });
+            }
+          });
+        });
+        tetraFaces.forEach((face) => addTetraGrid(face, 13));
+      }
+      function addTetraGrid(face, divisions) {
+        const points = [];
+        const pointAt = (i, j) => tetraPoint(face.index, [
+          1 - (i + j) / divisions,
+          i / divisions,
+          j / divisions
+        ]).addScaledVector(face.normal, .008);
+        const addLine = (a, b) => {
+          points.push(a.x,a.y,a.z,b.x,b.y,b.z);
+        };
+        for (let i = 0; i <= divisions; i += 1) {
+          for (let j = 0; j <= divisions - i; j += 1) {
+            if (i + j < divisions) addLine(pointAt(i,j), pointAt(i+1,j));
+            if (i + j < divisions) addLine(pointAt(i,j), pointAt(i,j+1));
+            if (i > 0) addLine(pointAt(i,j), pointAt(i-1,j+1));
+          }
+        }
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
+        tetraGroup.add(new THREE.LineSegments(
+          geometry,
+          new THREE.LineBasicMaterial({ color: 0x929bb9, transparent: true, opacity: .58 })
+        ));
+      }
+      function moveOnTetraSurface(position, faceIndex, delta) {
+        let point = position.clone();
+        let remaining = delta.clone();
+        let currentFace = faceIndex;
+        for (let crossing = 0; crossing < 4; crossing += 1) {
+          const face = tetraFaces[currentFace];
+          const startBary = tetraBarycentric(point, face);
+          const endBary = tetraBarycentric(point.clone().add(remaining), face);
+          let edge = -1;
+          let edgeTime = 1;
+          endBary.forEach((value, index) => {
+            if (value < -1e-6) {
+              const denominator = startBary[index] - value;
+              const time = denominator > 0 ? startBary[index] / denominator : 0;
+              if (time < edgeTime) {
+                edge = index;
+                edgeTime = time;
+              }
+            }
+          });
+          if (edge < 0) {
+            point = projectToTetraFace(point.add(remaining), face);
+            return { point, faceIndex: currentFace };
+          }
+          const adjacent = face.neighbors[edge];
+          if (!adjacent) return { point, faceIndex: currentFace };
+          const edgePoint = point.clone().addScaledVector(remaining, edgeTime);
+          remaining.multiplyScalar(1 - edgeTime);
+          remaining.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(face.normal, tetraFaces[adjacent.index].normal));
+          currentFace = adjacent.index;
+          point = projectToTetraFace(edgePoint, tetraFaces[currentFace]);
+        }
+        return { point, faceIndex: currentFace };
+      }
+      function setTetraPlayerPose() {
+        const face = tetraFaces[tetraFaceIndex];
+        tetraGravity.copy(face.normal).negate().multiplyScalar(9.8);
+        const surfaceUp = tetraGravity.clone().negate().normalize();
+        if (!tetraPoseInitialized) tetraVisualPosition.copy(tetraSurfacePosition);
+        const base = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), surfaceUp);
+        const facing = new THREE.Quaternion().setFromAxisAngle(surfaceUp, targetFacing);
+        tetraTargetQuaternion.copy(base).premultiply(facing);
+        if (!tetraPoseInitialized) {
+          player.quaternion.copy(tetraTargetQuaternion);
+          tetraCameraUp.copy(surfaceUp);
+          tetraPoseInitialized = true;
+        }
+      }
+      function addTetraBlock(block) {
+        const face = tetraFaces[block.face];
+        const geometry = createRegularTetraGeometry();
+        const cube = new THREE.Mesh(geometry, blockMaterial(colors[block.color].value));
+        const point = tetraPoint(block.face, block.bary);
+        cube.position.copy(point).addScaledVector(face.normal, .02);
+        cube.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), face.normal);
+        cube.userData.targetQuaternion = cube.quaternion.clone();
+        cube.castShadow = true;
+        cube.userData.block = block;
+        cube.userData.faceIndex = block.face;
+        cube.userData.surfacePoint = point;
+        scene.add(cube);
+        blockMeshes.push(cube);
+      }
+      function createRegularTetraGeometry() {
+        const vertices = [
+          new THREE.Vector3(-.52,0,-.3),
+          new THREE.Vector3(.52,0,-.3),
+          new THREE.Vector3(0,0,.6),
+          new THREE.Vector3(0,.85,0)
+        ];
+        const triangles = [[0,1,2],[0,3,1],[1,3,2],[2,3,0]];
+        const positions = [];
+        triangles.forEach((triangle) => triangle.forEach((index) => {
+          const point = vertices[index];
+          positions.push(point.x,point.y,point.z);
+        }));
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+        geometry.computeVertexNormals();
+        return geometry;
+      }
+      function addTetraPad(pad) {
+        const face = tetraFaces[pad.face];
+        const color = colors[pad.color].value;
+        const mesh = new THREE.Mesh(
+          new THREE.CylinderGeometry(.55, .55, .08, 3, 1),
+          new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: .35, roughness: .52 })
+        );
+        mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), face.normal);
+        mesh.position.copy(tetraPoint(pad.face, pad.bary)).addScaledVector(face.normal, .04);
+        mesh.userData.pad = pad;
+        scene.add(mesh);
+        padMeshes.push(mesh);
+      }
+      function addTetraObstacle(obstacle) {
+        const face = tetraFaces[obstacle.face];
+        const panel = new THREE.Mesh(
+          new THREE.BoxGeometry(1.28, .62, .16),
+          new THREE.MeshStandardMaterial({ color: 0x68728d, roughness: .66, metalness: .12 })
+        );
+        panel.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), face.normal);
+        panel.position.copy(tetraPoint(obstacle.face, obstacle.bary)).addScaledVector(face.normal, .08);
+        panel.userData.surfacePoint = tetraPoint(obstacle.face, obstacle.bary);
+        panel.userData.faceIndex = obstacle.face;
+        tetraGroup.add(panel);
+        coverMeshes.push(panel);
+      }
+      function createTetraDoor(definition) {
+        const face = tetraFaces[definition.face];
+        const group = new THREE.Group();
+        const frameMaterial = new THREE.MeshStandardMaterial({ color: 0x7d8295, emissive: 0x35384b, emissiveIntensity: .35, metalness: .3 });
+        const portalMaterial = new THREE.MeshBasicMaterial({ color: 0x62697c, transparent: true, opacity: .58, side: THREE.DoubleSide });
+        const corners = [
+          new THREE.Vector3(-.55,-.42,0),
+          new THREE.Vector3(.55,-.42,0),
+          new THREE.Vector3(0,.55,0)
+        ];
+        corners.forEach((point, index) => {
+          const next = corners[(index + 1) % corners.length];
+          const delta = next.clone().sub(point);
+          const bar = new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,delta.length(),8), frameMaterial);
+          bar.position.copy(point).add(next).multiplyScalar(.5);
+          bar.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), delta.normalize());
+          group.add(bar);
+        });
+        const portal = new THREE.Mesh(new THREE.CircleGeometry(.42,3), portalMaterial);
+        portal.position.z = .015;
+        group.add(portal);
+        group.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), face.normal);
+        const point = tetraPoint(definition.face, definition.bary);
+        group.position.copy(point).addScaledVector(face.normal, .08);
+        group.visible = true;
+        group.userData.portal = portal;
+        group.userData.surfacePoint = point;
+        group.userData.faceIndex = definition.face;
+        group.userData.frameMaterial = frameMaterial;
+        tetraGroup.add(group);
+        return group;
+      }
+      function roundedCubePoint(point) {
+        const exponent = .55;
+        const radius = 3.2;
+        const shape = (value) => {
+          const normalized = THREE.MathUtils.clamp(value / radius, -1, 1);
+          return Math.sign(normalized) * radius * Math.pow(Math.abs(normalized), exponent);
+        };
+        return new THREE.Vector3(shape(point.x), shape(point.y), shape(point.z));
+      }
+      function cubeFacePoint(faceIndex, u, v) {
+        const face = cubeFaces[faceIndex];
+        const point = face.origin.clone()
+          .addScaledVector(face.basisU, u)
+          .addScaledVector(face.basisV, v);
+        return roundedCubePoint(point);
+      }
+      function buildHexaStage() {
+        boardGroup.visible = false;
+        cubeGroup = new THREE.Group();
+        scene.add(cubeGroup);
+        const half = 3.2;
+        const faceDefs = [
+          { normal:new THREE.Vector3(0,0,1), basisU:new THREE.Vector3(1,0,0), basisV:new THREE.Vector3(0,1,0) },
+          { normal:new THREE.Vector3(0,0,-1), basisU:new THREE.Vector3(-1,0,0), basisV:new THREE.Vector3(0,1,0) },
+          { normal:new THREE.Vector3(1,0,0), basisU:new THREE.Vector3(0,0,-1), basisV:new THREE.Vector3(0,1,0) },
+          { normal:new THREE.Vector3(-1,0,0), basisU:new THREE.Vector3(0,0,1), basisV:new THREE.Vector3(0,1,0) },
+          { normal:new THREE.Vector3(0,1,0), basisU:new THREE.Vector3(1,0,0), basisV:new THREE.Vector3(0,0,-1) },
+          { normal:new THREE.Vector3(0,-1,0), basisU:new THREE.Vector3(1,0,0), basisV:new THREE.Vector3(0,0,1) }
+        ];
+        cubeFaces = faceDefs.map((def, index) => ({
+          index,
+          normal:def.normal,
+          basisU:def.basisU,
+          basisV:def.basisV,
+          origin:def.normal.clone().multiplyScalar(half)
+        }));
+        const shellGeometry = new THREE.BoxGeometry(6.4,6.4,6.4,24,24,24);
+        const shellPositions = shellGeometry.getAttribute("position");
+        for (let i = 0; i < shellPositions.count; i += 1) {
+          const point = new THREE.Vector3(
+            shellPositions.getX(i),
+            shellPositions.getY(i),
+            shellPositions.getZ(i)
+          );
+          const rounded = roundedCubePoint(point);
+          shellPositions.setXYZ(i,rounded.x,rounded.y,rounded.z);
+        }
+        shellGeometry.computeVertexNormals();
+        const shell = new THREE.Mesh(
+          shellGeometry,
+          new THREE.MeshStandardMaterial({
+            color:0x30374c,
+            roughness:.82,
+            metalness:.04,
+            emissive:0x171c2d,
+            emissiveIntensity:.18,
+            side:THREE.DoubleSide
+          })
+        );
+        shell.receiveShadow = true;
+        cubeGroup.add(shell);
+        cubeFaces.forEach((face) => {
+          const points = [];
+          for (let i = -6; i <= 6; i += 1) {
+            const a = cubeFacePoint(face.index, i * .5, -3.15);
+            const b = cubeFacePoint(face.index, i * .5, 3.15);
+            const c = cubeFacePoint(face.index, -3.15, i * .5);
+            const d = cubeFacePoint(face.index, 3.15, i * .5);
+            points.push(a.x,a.y,a.z,b.x,b.y,b.z,c.x,c.y,c.z,d.x,d.y,d.z);
+          }
+          const gridGeometry = new THREE.BufferGeometry();
+          gridGeometry.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
+          cubeGroup.add(new THREE.LineSegments(gridGeometry,
+            new THREE.LineBasicMaterial({ color:0x929bb9, transparent:true, opacity:.72 })));
+        });
+        cubeFaces.forEach((face) => {
+          const group = new THREE.Group();
+          const frameMaterial = new THREE.MeshStandardMaterial({ color:0x7d8295, emissive:0x35384b, emissiveIntensity:.35, metalness:.3 });
+          const portalMaterial = new THREE.MeshBasicMaterial({ color:0x62697c, transparent:true, opacity:.58, side:THREE.DoubleSide });
+          const corners = [
+            new THREE.Vector3(-.88,-.88,0),
+            new THREE.Vector3(.88,-.88,0),
+            new THREE.Vector3(.88,.88,0),
+            new THREE.Vector3(-.88,.88,0)
+          ];
+          corners.forEach((point, index) => {
+            const next = corners[(index + 1) % 4];
+            const delta = next.clone().sub(point);
+            const bar = new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,delta.length(),8), frameMaterial);
+            bar.position.copy(point).add(next).multiplyScalar(.5);
+            bar.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), delta.normalize());
+            group.add(bar);
+          });
+          const portal = new THREE.Mesh(new THREE.PlaneGeometry(1.55,1.55), portalMaterial);
+          portal.position.z = .015;
+          group.add(portal);
+          group.visible = false;
+          group.userData.portal = portal;
+          group.userData.frameMaterial = frameMaterial;
+          cubeGroup.add(group);
+        });
+        cubeFaceIndex = 0;
+        cubeU = -1.8;
+        cubeV = 0;
+        const point = cubeFacePoint(0, cubeU, cubeV);
+        player.position.copy(point);
+        cubeVisualPosition.copy(point);
+        cubePoseInitialized = true;
+        cubeCameraUp.copy(cubeFaces[0].normal);
+        cubeGravity.copy(cubeFaces[0].normal).negate().multiplyScalar(9.8);
+        player.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), cubeFaces[0].normal);
+        cubeTargetQuaternion.copy(player.quaternion);
+        const doors = cubeGroup.children.filter((object) => object.type === "Group");
+        if (doors[0]) {
+          door = doors[0];
+          door.visible = true;
+          door.position.copy(cubeFacePoint(0, 1.8, 1.2)).addScaledVector(cubeFaces[0].normal, .08);
+          door.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), cubeFaces[0].normal);
+          door.userData.surfacePoint = door.position;
+          door.userData.faceIndex = 0;
+        }
+        stageData.pads.forEach((pad) => {
+          const face = cubeFaces[pad.face];
+          const mesh = new THREE.Mesh(
+            new THREE.BoxGeometry(.95,.08,.95),
+            new THREE.MeshStandardMaterial({
+              color:colors[pad.color].value,
+              emissive:colors[pad.color].value,
+              emissiveIntensity:.35,
+              roughness:.52
+            })
+          );
+          mesh.position.copy(cubeFacePoint(pad.face,pad.u,pad.v)).addScaledVector(face.normal,.08);
+          mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),face.normal);
+          mesh.userData.pad = pad;
+          cubeGroup.add(mesh);
+          padMeshes.push(mesh);
+        });
+        (stageData.obstacles || []).forEach((obstacle) => {
+          const face = cubeFaces[obstacle.face];
+          const panel = new THREE.Mesh(
+            new THREE.BoxGeometry(1.28,.62,.16),
+            new THREE.MeshStandardMaterial({ color:0x68728d, roughness:.66, metalness:.12 })
+          );
+          panel.position.copy(cubeFacePoint(obstacle.face,obstacle.u,obstacle.v)).addScaledVector(face.normal,.08);
+          panel.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),face.normal);
+          panel.userData.surfacePoint = cubeFacePoint(obstacle.face,obstacle.u,obstacle.v);
+          panel.userData.faceIndex = obstacle.face;
+          cubeGroup.add(panel);
+          coverMeshes.push(panel);
+        });
+        stageData.blocks.forEach((block) => {
+          const face = cubeFaces[block.face];
+          const mesh = new THREE.Mesh(
+            new THREE.BoxGeometry(.92,.92,.92),
+            blockMaterial(colors[block.color].value)
+          );
+          mesh.position.copy(cubeFacePoint(block.face,block.u,block.v)).addScaledVector(face.normal,.46);
+          mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),face.normal);
+          mesh.userData.surfacePoint = cubeFacePoint(block.face,block.u,block.v);
+          mesh.userData.targetSurfacePoint = mesh.userData.surfacePoint.clone();
+          mesh.userData.targetQuaternion = mesh.quaternion.clone();
+          mesh.castShadow = true;
+          mesh.userData.block = block;
+          mesh.userData.faceIndex = block.face;
+          mesh.userData.u = block.u;
+          mesh.userData.v = block.v;
+          mesh.userData.surfacePoint = cubeFacePoint(block.face,block.u,block.v);
+          mesh.userData.targetSurfacePoint = mesh.userData.surfacePoint.clone();
+          mesh.userData.targetQuaternion = mesh.quaternion.clone();
+          cubeGroup.add(mesh);
+          blockMeshes.push(mesh);
+        });
+        doorActive = stageData.blocks.length === 0;
+      }
+      function moveOnCubeSurface(faceIndex, u, v, worldDelta) {
+        const limit = 2.7;
+        let currentFace = faceIndex;
+        let currentU = u;
+        let currentV = v;
+        let remaining = worldDelta.clone();
+        for (let crossing = 0; crossing < 4; crossing += 1) {
+          const face = cubeFaces[currentFace];
+          const du = remaining.dot(face.basisU);
+          const dv = remaining.dot(face.basisV);
+          let nextU = currentU + du;
+          let nextV = currentV + dv;
+          if (nextU >= -limit && nextU <= limit && nextV >= -limit && nextV <= limit) {
+            return { faceIndex:currentFace, u:nextU, v:nextV };
+          }
+          let axis = 0;
+          let sign = 1;
+          if (nextU < -limit || nextU > limit) {
+            axis = 1;
+            sign = nextU > limit ? 1 : -1;
+            currentU = sign * limit;
+          } else {
+            sign = nextV > limit ? 1 : -1;
+            currentV = sign * limit;
+          }
+          const neighborMap = [
+            [2,3,4,5],
+            [3,2,4,5],
+            [1,0,4,5],
+            [0,1,4,5],
+            [2,3,1,0],
+            [2,3,0,1]
+          ][currentFace];
+          const targetIndex = axis === 1
+            ? (sign > 0 ? neighborMap[0] : neighborMap[1])
+            : (sign > 0 ? neighborMap[2] : neighborMap[3]);
+          const edgePoint = cubeFacePoint(currentFace,currentU,currentV);
+          const target = cubeFaces[targetIndex];
+          const relative = edgePoint.clone().sub(target.origin);
+          currentU = THREE.MathUtils.clamp(relative.dot(target.basisU), -limit, limit);
+          currentV = THREE.MathUtils.clamp(relative.dot(target.basisV), -limit, limit);
+          remaining.projectOnPlane(target.normal);
+          if (remaining.lengthSq() < 1e-8) {
+            return { faceIndex:targetIndex,u:currentU,v:currentV };
+          }
+          currentFace = targetIndex;
+        }
+        return { faceIndex:currentFace,u:currentU,v:currentV };
+      }
+      function setCubePlayerPose() {
+        const face = cubeFaces[cubeFaceIndex];
+        const surfaceUp = face.normal.clone();
+        cubeGravity.copy(face.normal).negate().multiplyScalar(9.8);
+        if (!cubePoseInitialized) {
+          cubeVisualPosition.copy(cubeFacePoint(cubeFaceIndex,cubeU,cubeV));
+          cubePoseInitialized = true;
+        }
+        cubeTargetQuaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),surfaceUp);
+        cubeCameraUp.copy(surfaceUp);
+      }
+      function movePlayerCube(dt) {
+        const forwardAmount = (keys.has("w") || keys.has("arrowup") ? 1 : 0) - (keys.has("s") || keys.has("arrowdown") ? 1 : 0);
+        const sideAmount = (keys.has("d") || keys.has("arrowright") ? 1 : 0) - (keys.has("a") || keys.has("arrowleft") ? 1 : 0);
+        if (!forwardAmount && !sideAmount) return false;
+        const face = cubeFaces[cubeFaceIndex];
+        const horizontalView = face.basisU.clone().multiplyScalar(Math.cos(cameraState.yaw))
+          .addScaledVector(face.basisV.clone(),Math.sin(cameraState.yaw));
+        const cameraForward = horizontalView.negate();
+        const cameraRight = cameraForward.clone().cross(face.normal).normalize();
+        const delta = cameraForward.multiplyScalar(forwardAmount).addScaledVector(cameraRight,sideAmount);
+        delta.normalize().multiplyScalar(3.4 * dt);
+        const next = moveOnCubeSurface(cubeFaceIndex,cubeU,cubeV,delta);
+        const destinationPoint = cubeFacePoint(next.faceIndex,next.u,next.v);
+        if (coverMeshes.some((cover) => cover.userData.faceIndex === next.faceIndex &&
+          cover.userData.surfacePoint.distanceTo(destinationPoint) < .72)) return false;
+        const block = blockMeshes.find((item) => item.visible &&
+          item.userData.surfacePoint.distanceTo(destinationPoint) < .89);
+        if (block) {
+          const blockDelta = delta.clone().projectOnPlane(cubeFaces[block.userData.faceIndex].normal);
+          const blockNext = moveOnCubeSurface(block.userData.faceIndex,block.userData.u,block.userData.v,blockDelta);
+          const blockDestination = cubeFacePoint(blockNext.faceIndex,blockNext.u,blockNext.v);
+          if (coverMeshes.some((cover) => cover.userData.faceIndex === blockNext.faceIndex &&
+            cover.userData.surfacePoint.distanceTo(blockDestination) < .72)) return false;
+          if (blockMeshes.some((other) => other !== block && other.visible && !other.userData.disappearing &&
+            other.userData.surfacePoint.distanceTo(cubeFacePoint(blockNext.faceIndex,blockNext.u,blockNext.v)) < 1.18)) return false;
+          block.userData.faceIndex = blockNext.faceIndex;
+          block.userData.u = blockNext.u;
+          block.userData.v = blockNext.v;
+          block.userData.surfacePoint.copy(cubeFacePoint(blockNext.faceIndex,blockNext.u,blockNext.v));
+          const blockFace = cubeFaces[blockNext.faceIndex];
+          block.userData.targetSurfacePoint.copy(block.userData.surfacePoint);
+          block.userData.targetQuaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),blockFace.normal);
+          const pad = padMeshes.find((item) => item.userData.pad &&
+            item.userData.pad.face === blockNext.faceIndex &&
+            cubeFacePoint(item.userData.pad.face,item.userData.pad.u,item.userData.pad.v).distanceTo(block.userData.surfacePoint) < .38);
+          if (pad) completeBlock(block);
+          return true;
+        }
+        cubeFaceIndex = next.faceIndex;
+        cubeU = next.u;
+        cubeV = next.v;
+        setCubePlayerPose();
+        if (doorActive && door && cubeFaceIndex === door.userData.faceIndex &&
+          cubeFacePoint(cubeFaceIndex,cubeU,cubeV).distanceTo(door.userData.surfacePoint) < .78) finishStage();
+        return true;
+      }
+      function buildTetraStage() {
+        boardGroup.visible = false;
+        buildTetrahedron();
+        const startFace = stageData.startFace || 0;
+        tetraFaceIndex = startFace;
+        tetraSurfacePosition = tetraPoint(startFace, [.56,.22,.22]);
+        setTetraPlayerPose();
+        stageData.pads.forEach(addTetraPad);
+        stageData.blocks.forEach(addTetraBlock);
+        (stageData.obstacles || []).forEach(addTetraObstacle);
+        door = createTetraDoor(stageData.door);
+        if (stageData.blocks.length === 0) {
+          doorActive = true;
+          door.userData.portal.material.color.setHex(0x9a7aff);
+          door.userData.frameMaterial.color.setHex(0xbcaaff);
+          door.userData.frameMaterial.emissive.setHex(0x785bff);
+          door.userData.frameMaterial.emissiveIntensity = .8;
+        }
+      }
+      function createFlatCover(obstacle) {
+        const panel = new THREE.Mesh(
+          new THREE.BoxGeometry(obstacle.width, .9, .18),
+          new THREE.MeshStandardMaterial({ color: 0x67718b, roughness: .7 })
+        );
+        panel.position.set(obstacle.x, .45, obstacle.z);
+        panel.rotation.y = obstacle.rotation;
+        panel.userData.coverHalfX = obstacle.width / 2;
+        panel.userData.coverHalfZ = .09;
+        scene.add(panel);
+        coverMeshes.push(panel);
+      }
+      function createBattleStage() {
+        boardGroup.visible = true;
+        battleSpawnZone = new THREE.Mesh(
+          new THREE.BoxGeometry(3.7, .035, 2.2),
+          new THREE.MeshStandardMaterial({ color: 0x9d8b42, emissive: 0x6e5c1e, emissiveIntensity: .28, transparent: true, opacity: .8 })
+        );
+        battleSpawnZone.position.set(0, .02, -2.55);
+        boardGroup.add(battleSpawnZone);
+        coverMeshes = [];
+        stageData.obstacles.forEach(createFlatCover);
+        const turretPositions = [
+          [-4.62,-3.62], [4.62,-3.62], [-4.62,3.62], [4.62,3.62]
+        ];
+        battleTurrets = turretPositions.map(([x,z]) => {
+          const item = createTurret();
+          item.position.set(x, 0, z);
+          return item;
+        });
+        battleFireTimer = .3;
+        battleTurretIndex = 0;
+        battleTime = 120;
+        battleHealth = 100;
+        battleHealTimer = 0;
+        battleDamageCooldown = 0;
+        battleSpawnTimer = .2;
+        battleSpawnCount = 0;
+        battleEndingTime = 0;
+        door = createDoor(0, -4.02);
+        updateBattleHud();
+      }
+      function updateBattleHud() {
+        document.getElementById("battle-health").textContent = String(Math.ceil(battleHealth));
+        const seconds = Math.max(0, Math.ceil(battleTime));
+        document.getElementById("battle-time").textContent =
+          `${String(Math.floor(seconds / 60)).padStart(2,"0")}:${String(seconds % 60).padStart(2,"0")}`;
+      }
+      function spawnBattleBox() {
+        const spawnSlots = [
+          [-1.25,-3.15],[0,-3.15],[1.25,-3.15],
+          [-1.25,-1.65],[0,-1.65],[1.25,-1.65]
+        ];
+        const slot = spawnSlots.find(([x,z]) => !blockMeshes.some((block) =>
+          block.visible && !block.userData.disappearing && !block.userData.carried && Math.hypot(block.position.x - x, block.position.z - z) < .9
+        ));
+        if (!slot) return;
+        const white = Math.random() < .2;
+        const color = white ? 0xf1f3f5 : 0x69758e;
+        const cube = new THREE.Mesh(
+          blockGeometry(),
+          new THREE.MeshStandardMaterial({ color, roughness: .48, metalness: white ? .18 : .08, emissive: color, emissiveIntensity: .07 })
+        );
+        cube.position.set(slot[0], .51, slot[1]);
+        cube.castShadow = true;
+        cube.userData.block = { color: "coral" };
+        cube.userData.hp = white ? 50 : 25;
+        cube.userData.maxHp = cube.userData.hp;
+        cube.userData.spawnWhite = white;
+        scene.add(cube);
+        blockMeshes.push(cube);
+        battleSpawnCount += 1;
+      }
+      function toggleBattleBoxCarry() {
+        if (!stageData || !stageData.survival || gameState !== "playing") return;
+        if (carriedBattleBox) {
+          const forwardX = -Math.sin(cameraState.yaw);
+          const forwardZ = -Math.cos(cameraState.yaw);
+          const desiredX = player.position.x + forwardX * 1.1;
+          const desiredZ = player.position.z + forwardZ * 1.1;
+          const offsets = [
+            [0,0], [0,1.1], [1.1,0], [-1.1,0], [0,-1.1],
+            [1.1,1.1], [-1.1,1.1], [1.1,-1.1], [-1.1,-1.1],
+            [0,2.2], [1.1,2.2], [-1.1,2.2], [2.2,1.1], [-2.2,1.1],
+            [0,-2.2], [1.1,-2.2], [-1.1,-2.2], [2.2,-1.1], [-2.2,-1.1]
+          ];
+          const dropPoint = offsets
+            .map(([offsetX, offsetZ]) => ({ x: desiredX + offsetX, z: desiredZ + offsetZ }))
+            .find(({ x, z }) => {
+              const blockedByBox = blockMeshes.some((block) => block !== carriedBattleBox &&
+                block.visible && !block.userData.disappearing && !block.userData.carried &&
+                Math.abs(block.position.x - x) < 1.02 && Math.abs(block.position.z - z) < 1.02
+              );
+              const tooCloseToPlayer = Math.hypot(x - player.position.x, z - player.position.z) < 1.15;
+              return !tooCloseToPlayer && Math.abs(x) <= 4.1 && Math.abs(z) <= 3.1 &&
+                !blockedByBox && !collidingCover(x, z, .51);
+            });
+          if (!dropPoint) {
+            warnPush("그 자리에 놓을 수 없어요. 비어 있는 바닥을 바라보고 다시 눌러 주세요.");
+            return;
+          }
+          carriedBattleBox.userData.carried = false;
+          carriedBattleBox.position.set(dropPoint.x, .51, dropPoint.z);
+          carriedBattleBox = null;
+          notify("상자를 놓았어요.");
+          return;
+        }
+        const nearest = blockMeshes
+          .filter((block) => block.visible && block.userData.hp > 0 && !block.userData.carried)
+          .sort((left, right) =>
+            Math.hypot(left.position.x - player.position.x, left.position.z - player.position.z) -
+            Math.hypot(right.position.x - player.position.x, right.position.z - player.position.z)
+          )[0];
+        if (!nearest || Math.hypot(nearest.position.x - player.position.x, nearest.position.z - player.position.z) > 1.7) {
+          warnPush("상자 가까이 다가가 E 키를 눌러 들어 올리세요.");
+          return;
+        }
+        carriedBattleBox = nearest;
+        carriedBattleBox.userData.carried = true;
+      }
+      function updateCarriedBattleBox() {
+        if (!carriedBattleBox) return;
+        const forwardX = -Math.sin(cameraState.yaw);
+        const forwardZ = -Math.cos(cameraState.yaw);
+        carriedBattleBox.position.set(
+          player.position.x + forwardX * 1.05,
+          1.15,
+          player.position.z + forwardZ * 1.05
+        );
+      }
+      function collidingCover(x, z, radius = .25) {
+        return coverMeshes.find((cover) => {
+          if (!cover.visible || cover.userData.coverHalfX === undefined) return false;
+          const dx = x - cover.position.x;
+          const dz = z - cover.position.z;
+          const cosine = Math.cos(cover.rotation.y);
+          const sine = Math.sin(cover.rotation.y);
+          const localX = cosine * dx - sine * dz;
+          const localZ = sine * dx + cosine * dz;
+          return Math.abs(localX) < cover.userData.coverHalfX + radius &&
+            Math.abs(localZ) < cover.userData.coverHalfZ + radius;
+        });
+      }
+      function createDoor(x, z) {
+        const group = new THREE.Group();
+        const frameMat = new THREE.MeshStandardMaterial({ color: 0xbcaaff, emissive: 0x785bff, emissiveIntensity: .55, metalness: .35, roughness: .3 });
+        const portalMat = new THREE.MeshBasicMaterial({ color: 0x9a7aff, transparent: true, opacity: .58, side: THREE.DoubleSide });
+        const left = new THREE.Mesh(new THREE.BoxGeometry(.16, 1.7, .18), frameMat);
+        left.position.set(-.55, .85, 0);
+        const right = left.clone();
+        right.position.x = .55;
+        const top = new THREE.Mesh(new THREE.BoxGeometry(1.25, .16, .18), frameMat);
+        top.position.set(0, 1.62, 0);
+        const portal = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 1.5), portalMat);
+        portal.position.set(0, .82, .02);
+        group.add(left, right, top, portal);
+        group.position.set(x, 0, z);
+        group.visible = false;
+        group.userData.portal = portal;
+        scene.add(group);
+        return group;
+      }
+      function createTurret() {
+        const group = new THREE.Group();
+        const shell = new THREE.MeshStandardMaterial({ color: 0x596174, metalness: .72, roughness: .32 });
+        const glow = new THREE.MeshStandardMaterial({ color: 0xff647c, emissive: 0xff263f, emissiveIntensity: 1.1 });
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(.34, .4, .22, 16), shell);
+        base.position.y = .11;
+        const housing = new THREE.Mesh(new THREE.SphereGeometry(.25, 16, 12), shell);
+        housing.position.y = .38;
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(.085, .12, .62, 12), shell);
+        barrel.rotation.z = -Math.PI / 2;
+        barrel.position.set(.32, .42, 0);
+        const muzzle = new THREE.Mesh(new THREE.SphereGeometry(.12, 12, 10), glow);
+        muzzle.position.set(.64, .42, 0);
+        group.add(base, housing, barrel, muzzle);
+        group.userData.barrel = barrel;
+        group.userData.muzzle = muzzle;
+        group.position.set(-4.55, 0, 0);
+        scene.add(group);
+        return group;
+      }
+      function removeTurretShot(shot) {
+        scene.remove(shot.mesh);
+        shot.mesh.geometry.dispose();
+        shot.mesh.material.dispose();
+        turretShots = turretShots.filter((current) => current !== shot);
+      }
+      function fireTurretFrom(sourceTurret) {
+        if (!sourceTurret) return;
+        const origin = sourceTurret.localToWorld(new THREE.Vector3(.73, .42, 0));
+        const target = new THREE.Vector3(player.position.x, .6, player.position.z);
+        const direction = target.sub(origin).normalize();
+        const mesh = new THREE.Mesh(
+          new THREE.SphereGeometry(.12, 12, 10),
+          new THREE.MeshBasicMaterial({ color: 0xff8293 })
+        );
+        mesh.position.copy(origin);
+        scene.add(mesh);
+        turretShots.push({ mesh, direction, speed: 9, age: 0, bounces: 0 });
+      }
+      function fireTurret() {
+        fireTurretFrom(turret);
+      }
+      function findShotBlock(shot) {
+        for (const block of blockMeshes) {
+          if (!block.visible || block.userData.carried || block.userData.disappearing) continue;
+          const cell = blockCells(block).find((offset) =>
+            Math.abs(shot.mesh.position.x - (block.position.x + offset.x)) < .63 &&
+            Math.abs(shot.mesh.position.z - (block.position.z + offset.z)) < .63
+          );
+          if (cell) return {
+            block,
+            x: block.position.x + cell.x,
+            z: block.position.z + cell.z
+          };
+        }
+        return null;
+      }
+      function reflectShotFromBox(shot, centerX, centerZ) {
+        const offsetX = shot.mesh.position.x - centerX;
+        const offsetZ = shot.mesh.position.z - centerZ;
+        const penetrationX = .63 - Math.abs(offsetX);
+        const penetrationZ = .63 - Math.abs(offsetZ);
+        const normalX = penetrationX < penetrationZ ? Math.sign(offsetX) || -Math.sign(shot.direction.x) : 0;
+        const normalZ = penetrationX < penetrationZ ? 0 : Math.sign(offsetZ) || -Math.sign(shot.direction.z);
+        const dot = shot.direction.x * normalX + shot.direction.z * normalZ;
+        shot.direction.x -= 2 * dot * normalX;
+        shot.direction.z -= 2 * dot * normalZ;
+        shot.mesh.position.x = centerX + normalX * .65;
+        shot.mesh.position.z = centerZ + normalZ * .65;
+        shot.bounces += 1;
+        return shot.bounces <= 3;
+      }
+      function shotHitsCover(shot) {
+        return coverMeshes.some((cover) => {
+          if (!cover.visible || cover.userData.coverHalfX === undefined) return false;
+          const dx = shot.mesh.position.x - cover.position.x;
+          const dz = shot.mesh.position.z - cover.position.z;
+          const cosine = Math.cos(cover.rotation.y);
+          const sine = Math.sin(cover.rotation.y);
+          const localX = cosine * dx - sine * dz;
+          const localZ = sine * dx + cosine * dz;
+          return Math.abs(localX) < cover.userData.coverHalfX + .12 &&
+            Math.abs(localZ) < cover.userData.coverHalfZ + .12;
+        });
+      }
+      function updateTurret(dt) {
+        if (stageIndex !== 4 || gameState !== "playing" || !turret) return;
+        turretFireTimer -= dt;
+        if (turretFireTimer <= 0) {
+          fireTurret();
+          turretFireTimer = 1;
+        }
+        const dx = player.position.x - turret.position.x;
+        const dz = player.position.z - turret.position.z;
+        turret.rotation.y = Math.atan2(-dz, dx);
+        updateTurretShots(dt);
+      }
+      function updateTurretShots(dt) {
+        [...turretShots].forEach((shot) => {
+          shot.age += dt;
+          shot.mesh.position.addScaledVector(shot.direction, shot.speed * dt);
+          const hit = findShotBlock(shot);
+          if (hit) {
+            if (stageData.survival && hit.block.userData.hp !== undefined) {
+              hit.block.userData.hp -= 10;
+              if (hit.block.userData.hp <= 0) {
+                scene.remove(hit.block);
+                hit.block.geometry.dispose();
+                hit.block.material.dispose();
+                blockMeshes = blockMeshes.filter((block) => block !== hit.block);
+              } else if (!hit.block.userData.spawnWhite) {
+                hit.block.material.color.setHex(0x9b6570);
+              }
+            }
+            if (!reflectShotFromBox(shot, hit.x, hit.z)) removeTurretShot(shot);
+            return;
+          }
+          if (shotHitsCover(shot)) {
+            removeTurretShot(shot);
+            return;
+          }
+          if (Math.hypot(shot.mesh.position.x - player.position.x, shot.mesh.position.z - player.position.z) < .48) {
+            if (stageData.survival) {
+              if (battleDamageCooldown <= 0) {
+                battleHealth = Math.max(0, battleHealth - 10);
+                battleDamageCooldown = 1;
+                updateBattleHud();
+                if (battleHealth <= 0) {
+                  beginBattleDefeat();
+                }
+              }
+            } else {
+              knockbackVelocity.x += shot.direction.x * 2.4;
+              knockbackVelocity.z += shot.direction.z * 2.4;
+            }
+            removeTurretShot(shot);
+          } else if (shot.age > 2) {
+            removeTurretShot(shot);
+          }
+        });
+      }
+      function beginBattleEnding() {
+        if (gameState !== "playing") return;
+        keys.clear();
+        battleEndingTime = 0;
+        showOnlyScreen(null);
+        setGameState("battleEnding");
+        notify("2분 생존 성공! 포탑이 과열되고 있습니다.");
+      }
+      function beginBattleDefeat() {
+        if (gameState !== "playing") return;
+        keys.clear();
+        battleDeathTime = 0;
+        if (carriedBattleBox) {
+          carriedBattleBox.userData.carried = false;
+          carriedBattleBox = null;
+        }
+        setGameState("battleOver");
+        showOnlyScreen(null);
+      }
+      function updateBattleDefeat(dt) {
+        if (gameState !== "battleOver") return;
+        battleDeathTime += dt;
+        player.rotation.z = THREE.MathUtils.damp(player.rotation.z, Math.PI * .48, 5.5, dt);
+        player.rotation.x = THREE.MathUtils.damp(player.rotation.x, -.12, 5.5, dt);
+        player.position.y = THREE.MathUtils.damp(player.position.y, -.18, 6, dt);
+        if (battleDeathTime > 1.05) {
+          showOnlyScreen("battle-over-screen");
+        }
+      }
+      function updateSurvival(dt) {
+        if (!stageData.survival || gameState !== "playing") return;
+        battleTime = Math.max(0, battleTime - dt);
+        battleDamageCooldown = Math.max(0, battleDamageCooldown - dt);
+        battleHealTimer += dt;
+        if (battleHealTimer >= 5) {
+          const healing = Math.floor(battleHealTimer / 5);
+          battleHealth = Math.min(100, battleHealth + healing);
+          battleHealTimer %= 5;
+          updateBattleHud();
+        }
+        battleFireTimer -= dt;
+        if (battleFireTimer <= 0) {
+          const source = battleTurrets[battleTurretIndex];
+          if (source) fireTurretFrom(source);
+          battleTurretIndex = (battleTurretIndex + 1) % battleTurrets.length;
+          battleFireTimer = .3;
+        }
+        battleTurrets.forEach((source) => {
+          const dx = player.position.x - source.position.x;
+          const dz = player.position.z - source.position.z;
+          source.rotation.y = Math.atan2(-dz, dx);
+        });
+        battleSpawnTimer -= dt;
+        if (battleSpawnTimer <= 0) {
+          spawnBattleBox();
+          battleSpawnTimer = 1.5;
+        }
+        updateTurretShots(dt);
+        updateBattleHud();
+        if (battleHealth <= 0) {
+          beginBattleDefeat();
+          return;
+        }
+        if (battleTime <= 0) beginBattleEnding();
+      }
+      function showBattleVictory() {
+        unlockedStages = Math.max(unlockedStages, stageIndex + 1);
+        localStorage.setItem(unlockStorageKey, String(unlockedStages));
+        document.getElementById("stage-icon").textContent = "🏆";
+        document.getElementById("stage-heading").textContent = "2분 생존 성공!";
+        document.getElementById("stage-message").textContent = "포탑이 과열되어 총구가 폭발했어요. 다음 단계로 이동할 준비가 됐습니다.";
+        document.getElementById("next-button").style.display = "inline-block";
+        showOnlyScreen("stage-screen");
+        setGameState("stageComplete");
+      }
+      function updateBattleEnding(dt) {
+        if (gameState !== "battleEnding") return;
+        battleEndingTime += dt;
+        cameraState.yaw += dt * .22;
+        player.position.z = THREE.MathUtils.damp(player.position.z, -3.1, 1.8, dt);
+        battleTurrets.forEach((source, index) => {
+          const pulse = 1 + Math.max(0, Math.sin((battleEndingTime * 9) + index) * .2);
+          source.userData.barrel.scale.set(pulse, 1, 1);
+          source.userData.muzzle.scale.setScalar(1 + Math.min(1.7, battleEndingTime * .9));
+          source.userData.muzzle.material.emissiveIntensity = 1.1 + battleEndingTime * 2;
+        });
+        if (battleEndingTime > .45 && door) {
+          door.visible = true;
+          doorActive = true;
+          door.userData.portal.material.opacity = .58 + Math.sin(battleEndingTime * 12) * .22;
+        }
+        if (battleEndingTime > 1.8) {
+          battleTurrets.forEach((source) => {
+            source.userData.barrel.visible = false;
+            source.userData.muzzle.scale.setScalar(2.4);
+          });
+          showBattleVictory();
+        }
+      }
+      function applyKnockback(dt) {
+        const moveX = knockbackVelocity.x * dt;
+        const moveZ = knockbackVelocity.z * dt;
+        const nextX = THREE.MathUtils.clamp(player.position.x + moveX, -4.68, 4.68);
+        const nextZ = THREE.MathUtils.clamp(player.position.z + moveZ, -3.68, 3.68);
+        if (!collidingBlock(nextX, player.position.z) && !collidingCover(nextX, player.position.z)) player.position.x = nextX;
+        else knockbackVelocity.x = 0;
+        if (!collidingBlock(player.position.x, nextZ) && !collidingCover(player.position.x, nextZ)) player.position.z = nextZ;
+        else knockbackVelocity.z = 0;
+        const damping = Math.exp(-8 * dt);
+        knockbackVelocity.x *= damping;
+        knockbackVelocity.z *= damping;
+      }
+      function clearStageObjects() {
+        [...blockMeshes, ...padMeshes, door, turret].filter(Boolean).forEach((object) => scene.remove(object));
+        [...coverMeshes, ...battleTurrets].filter(Boolean).forEach((object) => scene.remove(object));
+        if (battleSpawnZone) boardGroup.remove(battleSpawnZone);
+        if (tetraGroup) {
+          scene.remove(tetraGroup);
+          tetraGroup.traverse((object) => {
+            if (object.geometry) object.geometry.dispose();
+            if (object.material) {
+              if (Array.isArray(object.material)) object.material.forEach((material) => material.dispose());
+              else object.material.dispose();
+            }
+          });
+        }
+        if (cubeGroup) {
+          scene.remove(cubeGroup);
+          cubeGroup.traverse((object) => {
+            if (object.geometry) object.geometry.dispose();
+            if (object.material) {
+              if (Array.isArray(object.material)) object.material.forEach((material) => material.dispose());
+              else object.material.dispose();
+            }
+          });
+        }
+        [...turretShots].forEach(removeTurretShot);
+        blockMeshes = [];
+        carriedBattleBox = null;
+        padMeshes = [];
+        coverMeshes = [];
+        battleTurrets = [];
+        tetraFaces = [];
+        tetraGroup = null;
+        cubeFaces = [];
+        cubeGroup = null;
+        cubePoseInitialized = false;
+        battleSpawnZone = null;
+        battleFireTimer = 0;
+        battleDamageCooldown = 0;
+        battleDeathTime = 0;
+        boardGroup.visible = true;
+        turret = null;
+        turretFireTimer = 0;
+        knockbackVelocity.x = 0;
+        knockbackVelocity.z = 0;
+      }
+      function blockGeometry() {
+        return new THREE.BoxGeometry(1.02, 1.02, 1.02);
+      }
+      function roundedCuboidShellGeometry(size, radius) {
+        const shape = new THREE.Shape();
+        const half = size / 2;
+        const r = radius;
+        shape.moveTo(-half + r, -half);
+        shape.lineTo(half - r, -half);
+        shape.quadraticCurveTo(half, -half, half, -half + r);
+        shape.lineTo(half, half - r);
+        shape.quadraticCurveTo(half, half, half - r, half);
+        shape.lineTo(-half + r, half);
+        shape.quadraticCurveTo(-half, half, -half, half - r);
+        shape.lineTo(-half, -half + r);
+        shape.quadraticCurveTo(-half, -half, -half + r, -half);
+        const geometry = new THREE.ExtrudeGeometry(shape, {
+          depth:size,
+          bevelEnabled:true,
+          bevelSegments:5,
+          steps:1,
+          bevelSize:radius,
+          bevelThickness:radius,
+          curveSegments:10
+        });
+        geometry.center();
+        return geometry;
+      }
+      function roundedCubeGeometry(size = .92) {
+        const shape = new THREE.Shape();
+        const r = size * .16;
+        const half = size / 2;
+        shape.moveTo(-half + r, -half);
+        shape.lineTo(half - r, -half);
+        shape.quadraticCurveTo(half, -half, half, -half + r);
+        shape.lineTo(half, half - r);
+        shape.quadraticCurveTo(half, half, half - r, half);
+        shape.lineTo(-half + r, half);
+        shape.quadraticCurveTo(-half, half, -half, half - r);
+        shape.lineTo(-half, -half + r);
+        shape.quadraticCurveTo(-half, -half, -half + r, -half);
+        const geometry = new THREE.ExtrudeGeometry(shape, {
+          depth:size,
+          bevelEnabled:true,
+          bevelSegments:4,
+          steps:1,
+          bevelSize:r,
+          bevelThickness:r,
+          curveSegments:8
+        });
+        geometry.center();
+        return geometry;
+      }
+      function blockMaterial(color) {
+        if (selectedSkin === "metal") {
+          return new THREE.MeshStandardMaterial({ color, roughness: .2, metalness: .78, emissive: color, emissiveIntensity: .14 });
+        }
+        if (selectedSkin === "crystal") {
+          return new THREE.MeshPhysicalMaterial({ color, roughness: .12, metalness: .12, transmission: .2, thickness: .5, emissive: color, emissiveIntensity: .12 });
+        }
+        return new THREE.MeshStandardMaterial({ color, roughness: .32, metalness: .08, emissive: color, emissiveIntensity: .07 });
+      }
+      function createFlatBlockMeshes(blockDefinitions) {
+        const remaining = new Set(blockDefinitions);
+        const groups = [];
+        while (remaining.size) {
+          const first = remaining.values().next().value;
+          remaining.delete(first);
+          const group = [first];
+          for (let index = 0; index < group.length; index += 1) {
+            const current = group[index];
+            [...remaining].forEach((candidate) => {
+              const adjacent = Math.abs(candidate.x - current.x) < 1.01 && Math.abs(candidate.z - current.z) < .01 ||
+                Math.abs(candidate.z - current.z) < 1.01 && Math.abs(candidate.x - current.x) < .01;
+              if (candidate.color === first.color && adjacent) {
+                remaining.delete(candidate);
+                group.push(candidate);
+              }
+            });
+          }
+          groups.push(group);
+        }
+        groups.forEach((members) => {
+          const centerX = members.reduce((sum, member) => sum + member.x, 0) / members.length;
+          const centerZ = members.reduce((sum, member) => sum + member.z, 0) / members.length;
+          const offsets = members.map((member) => ({ x: member.x - centerX, z: member.z - centerZ }));
+          const sourceGeometry = blockGeometry();
+          const sourcePositions = sourceGeometry.getAttribute("position");
+          const sourceNormals = sourceGeometry.getAttribute("normal");
+          const sourceIndices = sourceGeometry.index;
+          const positions = [];
+          const normals = [];
+          offsets.forEach((offset) => {
+            for (let index = 0; index < sourceIndices.count; index += 1) {
+              const vertex = sourceIndices.getX(index);
+              positions.push(sourcePositions.getX(vertex) + offset.x, sourcePositions.getY(vertex), sourcePositions.getZ(vertex) + offset.z);
+              normals.push(sourceNormals.getX(vertex), sourceNormals.getY(vertex), sourceNormals.getZ(vertex));
+            }
+          });
+          sourceGeometry.dispose();
+          const geometry = new THREE.BufferGeometry();
+          geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+          geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+          geometry.computeBoundingSphere();
+          const cube = new THREE.Mesh(geometry, blockMaterial(colors[members[0].color].value));
+          cube.position.set(centerX, .5, centerZ);
+          cube.castShadow = true;
+          cube.receiveShadow = true;
+          cube.userData.block = members[0];
+          cube.userData.cells = offsets;
+          cube.userData.cellCount = members.length;
+          cube.userData.memberBlocks = members;
+          scene.add(cube);
+          blockMeshes.push(cube);
+        });
+      }
+      function applySkinToCurrentBlocks() {
+        blockMeshes.forEach((cube) => {
+          cube.material.dispose();
+          cube.material = blockMaterial(colors[cube.userData.block.color].value);
+        });
+      }
+      function buildStage(index) {
+        clearStageObjects();
+        stageIndex = index;
+        stageData = stages[stageIndex];
+        completed = 0;
+        doorActive = false;
+        tutorialStep = 0;
+        tutorialPushed = false;
+        player.position.set(0, 0, 0);
+        player.quaternion.identity();
+        tetraPoseInitialized = false;
+        tetraCameraUp.set(0, 1, 0);
+        document.getElementById("score").textContent = "0";
+        document.getElementById("goal-count").textContent = ` / ${stageData.blocks.length} 도착`;
+        document.getElementById("stage-title").textContent = `스테이지 ${stageIndex + 1}`;
+        document.getElementById("last-stage-label").textContent = `마지막 플레이 맵 · 스테이지 ${stageIndex + 1}`;
+        if (stageData.tutorial) updateTutorial(0);
+        else {
+          document.getElementById("message").textContent = stageData.brief || "같은 색 큐브를 같은 색 발판에 밀어 넣으세요.";
+          document.getElementById("tutorial-next").style.display = "none";
+        }
+
+        document.getElementById("goal-count").textContent = stageData.survival
+          ? " / 02:00 생존"
+          : (stageData.tetra || stageData.cube) && stageData.blocks.length === 0
+            ? " / 출구 열림"
+            : ` / ${stageData.blocks.length} 도착`;
+        if (stageData.cube) {
+          buildHexaStage();
+        } else if (stageData.tetra) {
+          buildTetraStage();
+        } else if (stageData.survival) {
+          createBattleStage();
+        } else {
+          stageData.pads.forEach((pad) => {
+            const color = colors[pad.color].value;
+            const mesh = new THREE.Mesh(
+              new THREE.BoxGeometry(1, .1, 1),
+              new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: .35, roughness: .52 })
+            );
+            mesh.position.set(pad.x, .04, pad.z);
+            mesh.receiveShadow = true;
+            scene.add(mesh);
+            const ring = new THREE.Mesh(
+              new THREE.TorusGeometry(.48, .035, 8, 36),
+              new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .8 })
+            );
+            ring.rotation.x = Math.PI / 2;
+            ring.position.set(0, .065, 0);
+            mesh.add(ring);
+            padMeshes.push(mesh);
+          });
+          createFlatBlockMeshes(stageData.blocks);
+          door = createDoor(0, -4.02);
+          if (stageIndex === 4) turret = createTurret();
+        }
+        cameraState.yaw = .72;
+        cameraState.pitch = (stageData.tetra || stageData.cube) ? .95 : .48;
+        cameraState.distance = (stageData.tetra || stageData.cube) ? 12.6 : 10.8;
+        updateCamera();
+      }
+      function startGame(index) {
+        lastPlayedStage = index;
+        localStorage.setItem(lastStageStorageKey, String(lastPlayedStage));
+        buildStage(index);
+        showOnlyScreen(null);
+        setGameState("playing");
+      }
+      function restartStage() {
+        startGame(stageIndex);
+      }
+      function returnToMenu() {
+        keys.clear();
+        showOnlyScreen("menu-screen");
+        setGameState("menu");
+      }
+      function openHelp() {
+        const from = gameState;
+        helpReturnState = from;
+        showOnlyScreen("help-screen");
+        if (from === "playing") setGameState("paused");
+      }
+      function closeHelp() {
+        const from = helpReturnState;
+        if (from === "playing") {
+          showOnlyScreen(null);
+          setGameState("playing");
+        } else {
+          showOnlyScreen(from === "paused" ? "pause-screen" : "menu-screen");
+          setGameState(from);
+        }
+      }
+      function renderSkins() {
+        const container = document.getElementById("skin-options");
+        container.replaceChildren();
+        skins.forEach((skin) => {
+          const unlocked = skin.unlockAfter === 0 || unlockedStages >= skin.unlockAfter;
+          const option = document.createElement("button");
+          option.className = `skin-option${selectedSkin === skin.id ? " selected" : ""}`;
+          option.disabled = !unlocked;
+          const label = document.createElement("span");
+          const name = document.createElement("span");
+          name.className = "skin-name";
+          name.textContent = skin.name;
+          const description = document.createElement("span");
+          description.className = "skin-description";
+          description.textContent = skin.description;
+          label.append(name, description);
+          const status = document.createElement("span");
+          status.className = "skin-status";
+          status.textContent = unlocked
+            ? (selectedSkin === skin.id ? "선택됨" : "선택")
+            : `스테이지 ${skin.unlockAfter} 클리어`;
+          option.append(label, status);
+          option.addEventListener("click", () => {
+            selectedSkin = skin.id;
+            localStorage.setItem(skinStorageKey, selectedSkin);
+            renderSkins();
+            applySkinToCurrentBlocks();
+          });
+          container.appendChild(option);
+        });
+      }
+      function openCustomization() {
+        customReturnState = gameState;
+        renderSkins();
+        showOnlyScreen("custom-screen");
+        if (gameState === "playing") setGameState("paused");
+      }
+      function closeCustomization() {
+        if (customReturnState === "playing") {
+          showOnlyScreen(null);
+          setGameState("playing");
+        } else {
+          showOnlyScreen(customReturnState === "paused" ? "pause-screen" : "menu-screen");
+          setGameState(customReturnState);
+        }
+      }
+      function renderOutfits() {
+        const container = document.getElementById("outfit-options");
+        container.replaceChildren();
+        outfits.forEach((outfit) => {
+          const unlocked = outfit.unlockAfter === 0 || unlockedStages >= outfit.unlockAfter;
+          const option = document.createElement("button");
+          option.className = `skin-option${selectedOutfit === outfit.id ? " selected" : ""}`;
+          option.disabled = !unlocked;
+          const label = document.createElement("span");
+          const name = document.createElement("span");
+          name.className = "skin-name";
+          name.textContent = outfit.name;
+          const description = document.createElement("span");
+          description.className = "skin-description";
+          description.textContent = outfit.description;
+          label.append(name, description);
+          const status = document.createElement("span");
+          status.className = "skin-status";
+          status.textContent = unlocked
+            ? (selectedOutfit === outfit.id ? "선택됨" : "선택")
+            : `스테이지 ${outfit.unlockAfter} 클리어`;
+          option.append(label, status);
+          option.addEventListener("click", () => {
+            selectedOutfit = outfit.id;
+            localStorage.setItem(outfitStorageKey, selectedOutfit);
+            body.material.color.setHex(outfit.color);
+            renderOutfits();
+          });
+          container.appendChild(option);
+        });
+      }
+      function openWardrobe() {
+        wardrobeReturnState = gameState;
+        renderOutfits();
+        showOnlyScreen("wardrobe-screen");
+        if (gameState === "playing") setGameState("paused");
+      }
+      function closeWardrobe() {
+        if (wardrobeReturnState === "playing") {
+          showOnlyScreen(null);
+          setGameState("playing");
+        } else {
+          showOnlyScreen(wardrobeReturnState === "paused" ? "pause-screen" : "menu-screen");
+          setGameState(wardrobeReturnState);
+        }
+      }
+      function renderStageOptions() {
+        const container = document.getElementById("stage-options");
+        container.replaceChildren();
+        stages.forEach((stage, index) => {
+          const option = document.createElement("button");
+          option.className = "stage-option";
+          const title = document.createElement("strong");
+          title.textContent = `스테이지 ${index + 1}`;
+          const description = document.createElement("span");
+          description.textContent = stage.brief;
+          option.append(title, description);
+          option.addEventListener("click", () => startGame(index));
+          container.appendChild(option);
+        });
+      }
+      function openStageSelect() {
+        stageSelectReturnState = gameState;
+        renderStageOptions();
+        showOnlyScreen("stage-select-screen");
+        if (gameState === "playing") setGameState("paused");
+      }
+      function closeStageSelect() {
+        if (stageSelectReturnState === "paused" || stageSelectReturnState === "playing") {
+          showOnlyScreen("pause-screen");
+          setGameState("paused");
+        } else {
+          showOnlyScreen("menu-screen");
+          setGameState("menu");
+        }
+      }
+      function applySelectedOutfit() {
+        const outfit = outfits.find((item) => item.id === selectedOutfit);
+        if (outfit) body.material.color.setHex(outfit.color);
+      }
+      function moveToNextStage() {
+        if (stageIndex < stages.length - 1) startGame(stageIndex + 1);
+        else returnToMenu();
+      }
+      function finishStage() {
+        if (!doorActive || gameState !== "playing") return;
+        keys.clear();
+        unlockedStages = Math.max(unlockedStages, stageIndex + 1);
+        localStorage.setItem(unlockStorageKey, String(unlockedStages));
+        const finalStage = stageIndex === stages.length - 1;
+        document.getElementById("stage-icon").textContent = finalStage ? "🏆" : "🚪";
+        document.getElementById("stage-heading").textContent = finalStage ? "모든 스테이지 클리어!" : `스테이지 ${stageIndex + 1} 클리어!`;
+        document.getElementById("stage-message").textContent = finalStage
+          ? (stageData.tetra && stageData.blocks.length === 0
+            ? "삼각형 출구를 통과해 모든 스테이지를 클리어했어요."
+            : "모든 큐브를 제자리로 옮겼어요. 다시 플레이하거나 메뉴로 돌아갈 수 있습니다.")
+          : "문을 통과했어요. 다음 도전을 시작하거나 이 스테이지를 다시 플레이할 수 있습니다.";
+        document.getElementById("next-button").style.display = finalStage ? "none" : "inline-block";
+        showOnlyScreen("stage-screen");
+        setGameState("stageComplete");
+      }
+      function completeBlock(blockMesh) {
+        if (blockMesh.userData.disappearing) return;
+        blockMesh.userData.disappearing = true;
+        blockMesh.userData.disappearTime = 0;
+        if (blockMesh.material) {
+          blockMesh.material.transparent = true;
+          blockMesh.material.opacity = 1;
+        }
+        completed += blockMesh.userData.cellCount || 1;
+        document.getElementById("score").textContent = String(completed);
+        if (completed === stageData.blocks.length) {
+          doorActive = true;
+          door.visible = true;
+          if (stageData.tetra) {
+            door.userData.portal.material.color.setHex(0x9a7aff);
+            door.userData.portal.material.opacity = .78;
+            door.userData.frameMaterial.color.setHex(0xbcaaff);
+            door.userData.frameMaterial.emissive.setHex(0x785bff);
+            door.userData.frameMaterial.emissiveIntensity = 1.1;
+          }
+          if (stageData.tutorial) updateTutorial(4);
+          else document.getElementById("message").textContent = stageData.tetra
+            ? "삼각형 출구가 열렸어요! 현재 면의 보라색 문까지 이동하세요."
+            : "출구가 열렸어요! 보드 아래쪽의 빛나는 문으로 걸어가세요.";
+          notify("모든 큐브가 도착했어요. 출구가 열렸습니다!");
+        } else {
+          document.getElementById("message").textContent = `${colors[blockMesh.userData.block.color].label} 큐브 도착! 다른 큐브도 색깔 발판으로 밀어 주세요.`;
+        }
+      }
+      function updateTutorial(step) {
+        if (!stageData || !stageData.tutorial || step < tutorialStep) return;
+        tutorialStep = step;
+        document.getElementById("tutorial-next").style.display = step < 3 ? "inline-block" : "none";
+        const messages = [
+          "튜토리얼 1/4 · WASD로 캐릭터를 부드럽게 움직여 보세요.",
+          "튜토리얼 2/4 · 마우스를 움직여 캐릭터의 시선을 바꾸고, 드래그로 시점을 돌려 보세요.",
+          "튜토리얼 3/4 · 큐브에 다가가 밀어 보세요. 옆으로 돌아 밀면 진행 방향도 바뀝니다.",
+          "튜토리얼 4/4 · 코랄 큐브를 코랄 발판으로 밀고, 열린 문으로 걸어가세요.",
+          "튜토리얼 완료! 열린 문으로 걸어가 다음 스테이지로 가세요."
+        ];
+        document.getElementById("message").textContent = messages[step];
+      }
+      function advanceTutorial() {
+        if (!stageData || !stageData.tutorial || tutorialStep >= 3) return;
+        const nextStep = tutorialStep + 1;
+        updateTutorial(nextStep);
+        if (tutorialPushed && nextStep >= 2) updateTutorial(3);
+      }
+      function showStuck() {
+        if (gameState !== "playing") return;
+        keys.clear();
+        showOnlyScreen("stuck-screen");
+        setGameState("stuck");
+      }
+      function warnPush(text) {
+        if (pushMessageCooldown > 0) return;
+        notify(text);
+        pushMessageCooldown = .8;
+      }
+      function segmentDistance(x, z, fromX, fromZ, toX, toZ) {
+        const dx = toX - fromX;
+        const dz = toZ - fromZ;
+        const lengthSquared = dx * dx + dz * dz;
+        const t = lengthSquared === 0 ? 0 : THREE.MathUtils.clamp(((x - fromX) * dx + (z - fromZ) * dz) / lengthSquared, 0, 1);
+        return Math.hypot(x - (fromX + dx * t), z - (fromZ + dz * t));
+      }
+      function blockCells(block) {
+        return block.userData.cells || [{ x: 0, z: 0 }];
+      }
+      function blockGroupsOverlapAt(block, x, z, other) {
+        return blockCells(block).some((cell) =>
+          blockCells(other).some((otherCell) =>
+            Math.abs(other.position.x + otherCell.x - (x + cell.x)) < 1.02 &&
+            Math.abs(other.position.z + otherCell.z - (z + cell.z)) < 1.02
+          )
+        );
+      }
+      function pushBlock(block, moveX, moveZ) {
+        if (Math.hypot(moveX, moveZ) < .0001) return false;
+        const chain = [block];
+        const inChain = new Set(chain);
+        for (let index = 0; index < chain.length; index += 1) {
+          const current = chain[index];
+          const nextX = current.position.x + moveX;
+          const nextZ = current.position.z + moveZ;
+          blockMeshes.forEach((other) => {
+            if (other.visible && !other.userData.disappearing && !inChain.has(other) && blockGroupsOverlapAt(current, nextX, nextZ, other)) {
+              inChain.add(other);
+              chain.push(other);
+            }
+          });
+        }
+
+        let actualX = moveX;
+        let actualZ = moveZ;
+        chain.forEach((item) => {
+          const cells = blockCells(item);
+          const minX = Math.min(...cells.map((cell) => cell.x));
+          const maxX = Math.max(...cells.map((cell) => cell.x));
+          const minZ = Math.min(...cells.map((cell) => cell.z));
+          const maxZ = Math.max(...cells.map((cell) => cell.z));
+          actualX = THREE.MathUtils.clamp(item.position.x + actualX, -4.64 - minX, 4.64 - maxX) - item.position.x;
+          actualZ = THREE.MathUtils.clamp(item.position.z + actualZ, -3.64 - minZ, 3.64 - maxZ) - item.position.z;
+        });
+        const groupHitsCover = (deltaX, deltaZ) => chain.some((item) =>
+          blockCells(item).some((cell) =>
+            collidingCover(item.position.x + deltaX + cell.x, item.position.z + deltaZ + cell.z, .51)
+          )
+        );
+        if (groupHitsCover(actualX, actualZ)) {
+          if (actualX && !groupHitsCover(actualX, 0)) actualZ = 0;
+          else if (actualZ && !groupHitsCover(0, actualZ)) actualX = 0;
+          else {
+            actualX = 0;
+            actualZ = 0;
+          }
+        }
+        if (Math.hypot(actualX, actualZ) < .0001) {
+          const atCorner = chain.some((item) =>
+            Math.abs(item.position.x) >= 4.62 && Math.abs(item.position.z) >= 3.62
+          );
+          if (atCorner) showStuck();
+          else warnPush("벽에 막혔어요. 벽을 따라 옆으로 밀어 보세요.");
+          return false;
+        }
+
+        const moves = chain.map((item) => {
+          const destX = item.position.x + actualX;
+          const destZ = item.position.z + actualZ;
+          const cellMoves = blockCells(item).map((cell) => {
+            const fromX = item.position.x + cell.x;
+            const fromZ = item.position.z + cell.z;
+            const toX = fromX + actualX;
+            const toZ = fromZ + actualZ;
+            const pad = stageData.pads.find((goal) =>
+              segmentDistance(goal.x, goal.z, fromX, fromZ, toX, toZ) <= .4
+            );
+            return { fromX, fromZ, toX, toZ, pad };
+          });
+          return { item, destX, destZ, cellMoves };
+        });
+        const wrongGoal = moves.find((move) =>
+          move.cellMoves.some((cell) => cell.pad && cell.pad.color !== move.item.userData.block.color)
+        );
+        if (wrongGoal) {
+          const color = wrongGoal.item.userData.block.color;
+          warnPush(`${colors[color].label} 큐브는 ${colors[color].label} 발판에 놓아야 해요.`);
+          return false;
+        }
+        moves.forEach((move) => {
+          const reachesGoal = move.cellMoves.length > 0 && move.cellMoves.every((cell) =>
+            cell.pad && cell.pad.color === move.item.userData.block.color &&
+            Math.hypot(cell.pad.x - cell.toX, cell.pad.z - cell.toZ) <= .14
+          );
+          if (reachesGoal) {
+            move.item.position.set(move.destX, .5, move.destZ);
+            move.item.userData.reachedGoal = true;
+          } else {
+            move.item.position.set(move.destX, .5, move.destZ);
+            move.item.rotation.set(0, 0, 0);
+          }
+        });
+        moves.forEach((move) => {
+          if (move.item.userData.reachedGoal) {
+            delete move.item.userData.reachedGoal;
+            completeBlock(move.item);
+          }
+        });
+        const reachesCorner = moves.some((move) => blockCells(move.item).some((cell) =>
+          Math.abs(move.destX + cell.x) >= 4.62 && Math.abs(move.destZ + cell.z) >= 3.62
+        ));
+        const hasGoalPath = moves.some((move) => move.cellMoves.some((cell) =>
+          cell.pad && cell.pad.color === move.item.userData.block.color
+        ));
+        if (reachesCorner && !hasGoalPath) showStuck();
+        if (stageData.tutorial) {
+          tutorialPushed = true;
+          if (tutorialStep >= 2) updateTutorial(3);
+        }
+        return { x: actualX, z: actualZ };
+      }
+      function collidingBlock(x, z) {
+        return blockMeshes.find((block) => block.visible && !block.userData.carried && !block.userData.disappearing &&
+          blockCells(block).some((cell) =>
+            Math.abs(x - (block.position.x + cell.x)) < .79 &&
+            Math.abs(z - (block.position.z + cell.z)) < .79
+          ));
+      }
+      function collidingTetraObstacle(point, faceIndex, radius = .28) {
+        return coverMeshes.find((cover) => cover.userData.faceIndex === faceIndex &&
+          point.distanceTo(cover.userData.surfacePoint) < .65 + radius);
+      }
+      function movePlayerTetra(dt) {
+        const forward = (keys.has("w") || keys.has("arrowup") ? 1 : 0) - (keys.has("s") || keys.has("arrowdown") ? 1 : 0);
+        const side = (keys.has("d") || keys.has("arrowright") ? 1 : 0) - (keys.has("a") || keys.has("arrowleft") ? 1 : 0);
+        if (!forward && !side) return false;
+        const face = tetraFaces[tetraFaceIndex];
+        let tangent = new THREE.Vector3(0, 0, 1).projectOnPlane(face.normal).normalize();
+        if (tangent.lengthSq() < .001) tangent.set(1, 0, 0).projectOnPlane(face.normal).normalize();
+        const right = face.normal.clone().cross(tangent).normalize();
+        const horizontalView = tangent.multiplyScalar(Math.cos(cameraState.yaw))
+          .addScaledVector(right, Math.sin(cameraState.yaw));
+        const cameraForward = horizontalView.negate();
+        const cameraRight = cameraForward.clone().cross(face.normal).normalize();
+        const delta = cameraForward.multiplyScalar(forward).addScaledVector(cameraRight, side);
+        delta.normalize().multiplyScalar(3.4 * dt);
+        const next = moveOnTetraSurface(tetraSurfacePosition, tetraFaceIndex, delta);
+        const obstacle = blockMeshes.find((block) => block.visible && !block.userData.disappearing &&
+          block.userData.surfacePoint.distanceTo(next.point) < .89);
+        if (obstacle) {
+          if (!pushTetraBlock(obstacle, delta)) return false;
+        } else {
+          const obstacle = collidingTetraObstacle(next.point, next.faceIndex);
+          if (obstacle &&
+            next.point.distanceTo(obstacle.userData.surfacePoint) <
+            tetraSurfacePosition.distanceTo(obstacle.userData.surfacePoint)) return false;
+        }
+        tetraSurfacePosition.copy(next.point);
+        tetraFaceIndex = next.faceIndex;
+        setTetraPlayerPose();
+        if (doorActive && door && tetraFaceIndex === door.userData.faceIndex &&
+          tetraSurfacePosition.distanceTo(door.userData.surfacePoint) < .78) finishStage();
+        return true;
+      }
+      function pushTetraBlock(block, movement) {
+        const face = tetraFaces[block.userData.faceIndex];
+        const delta = movement.clone().projectOnPlane(face.normal);
+        if (delta.lengthSq() < 1e-8) return false;
+        const destination = moveOnTetraSurface(block.userData.surfacePoint, block.userData.faceIndex, delta);
+        if (blockMeshes.some((other) => other !== block && other.visible && !other.userData.disappearing &&
+          other.userData.surfacePoint.distanceTo(destination.point) < 1.18)) return false;
+        if (collidingTetraObstacle(destination.point, destination.faceIndex, .61)) return false;
+        const pad = stageData.pads.find((target) =>
+          target.face === destination.faceIndex &&
+          tetraPoint(target.face, target.bary).distanceTo(destination.point) < .48
+        );
+        if (pad && pad.color !== block.userData.block.color) {
+          warnPush(`${colors[block.userData.block.color].label} 큐브는 같은 색 발판에 놓아야 해요.`);
+          return false;
+        }
+        block.userData.faceIndex = destination.faceIndex;
+        block.userData.surfacePoint.copy(destination.point);
+        const nextFace = tetraFaces[destination.faceIndex];
+        block.position.copy(destination.point).addScaledVector(nextFace.normal, .02);
+        block.userData.targetQuaternion = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),nextFace.normal);
+        if (pad && pad.color === block.userData.block.color &&
+          tetraPoint(pad.face, pad.bary).distanceTo(destination.point) < .38) {
+          block.userData.surfacePoint.copy(tetraPoint(pad.face, pad.bary));
+          block.position.copy(block.userData.surfacePoint).addScaledVector(nextFace.normal, .02);
+          completeBlock(block);
+        }
+        return true;
+      }
+      function movePlayer(dt) {
+        if (stageData.cube) return movePlayerCube(dt);
+        if (stageData.tetra) return movePlayerTetra(dt);
+        const direction = movementDirection();
+        if (!direction) return false;
+        const startX = player.position.x;
+        const startZ = player.position.z;
+        let nextX = THREE.MathUtils.clamp(startX + direction.x * 3.4 * dt, -4.68, 4.68);
+        let nextZ = THREE.MathUtils.clamp(startZ + direction.z * 3.4 * dt, -3.68, 3.68);
+        const obstacle = collidingBlock(nextX, nextZ);
+        if (obstacle) {
+          const pushed = pushBlock(obstacle, nextX - startX, nextZ - startZ);
+          if (pushed) {
+            player.position.x = startX + pushed.x;
+            player.position.z = startZ + pushed.z;
+          } else {
+            if (gameState !== "playing") return false;
+            let slideX = nextX;
+            let slideZ = nextZ;
+            if (collidingBlock(slideX, startZ) || collidingCover(slideX, startZ)) slideX = startX;
+            if (collidingBlock(slideX, slideZ) || collidingCover(slideX, slideZ)) slideZ = startZ;
+            player.position.x = slideX;
+            player.position.z = slideZ;
+          }
+        } else if (collidingCover(nextX, nextZ)) {
+          let slideX = collidingCover(nextX, startZ) ? startX : nextX;
+          let slideZ = collidingCover(slideX, nextZ) ? startZ : nextZ;
+          player.position.x = slideX;
+          player.position.z = slideZ;
+        } else {
+          player.position.x = nextX;
+          player.position.z = nextZ;
+          if (stageData.tutorial && tutorialStep === 0 && Math.hypot(nextX, nextZ) > .6) updateTutorial(1);
+        }
+        if (doorActive && Math.abs(player.position.x) < .62 && player.position.z < -3.12) finishStage();
+        return true;
+      }
+      function updateMouseFacing(dt) {
+        if (stageData && (stageData.tetra || stageData.cube)) return;
+        if (hasMouseTarget) {
+          lookRaycaster.setFromCamera(mouseNdc, camera);
+          const target = new THREE.Vector3();
+          if (lookRaycaster.ray.intersectPlane(lookPlane, target)) {
+            const dx = target.x - player.position.x;
+            const dz = target.z - player.position.z;
+            if (Math.hypot(dx, dz) > .12) targetFacing = Math.atan2(-dx, -dz);
+          }
+        } else {
+          const direction = movementDirection();
+          if (direction) targetFacing = Math.atan2(-direction.x, -direction.z);
+        }
+        const difference = Math.atan2(
+          Math.sin(targetFacing - player.rotation.y),
+          Math.cos(targetFacing - player.rotation.y)
+        );
+        player.rotation.y += difference * (1 - Math.exp(-10 * dt));
+      }
+      function movementDirection() {
+        const forwardAmount = (keys.has("w") || keys.has("arrowup") ? 1 : 0) - (keys.has("s") || keys.has("arrowdown") ? 1 : 0);
+        const sideAmount = (keys.has("d") || keys.has("arrowright") ? 1 : 0) - (keys.has("a") || keys.has("arrowleft") ? 1 : 0);
+        if (!forwardAmount && !sideAmount) return null;
+        const forwardX = -Math.sin(cameraState.yaw);
+        const forwardZ = -Math.cos(cameraState.yaw);
+        const rightX = Math.cos(cameraState.yaw);
+        const rightZ = -Math.sin(cameraState.yaw);
+        let x = forwardX * forwardAmount + rightX * sideAmount;
+        let z = forwardZ * forwardAmount + rightZ * sideAmount;
+        const length = Math.hypot(x, z);
+        if (length > 0) {
+          x /= length;
+          z /= length;
+        }
+        return { x, z };
+      }
+
+      renderer.domElement.addEventListener("pointerdown", (event) => {
+        if (event.button !== 0 || gameState !== "playing") return;
+        cameraState.dragging = true;
+        cameraState.moved = false;
+        cameraState.downX = cameraState.lastX = event.clientX;
+        cameraState.downY = cameraState.lastY = event.clientY;
+        renderer.domElement.setPointerCapture(event.pointerId);
+      });
+      renderer.domElement.addEventListener("pointermove", (event) => {
+        const rect = renderer.domElement.getBoundingClientRect();
+        mouseNdc.set(
+          ((event.clientX - rect.left) / rect.width) * 2 - 1,
+          -((event.clientY - rect.top) / rect.height) * 2 + 1
+        );
+        hasMouseTarget = true;
+        if (!cameraState.dragging) return;
+        const dx = event.clientX - cameraState.lastX;
+        const dy = event.clientY - cameraState.lastY;
+        if (Math.abs(event.clientX - cameraState.downX) + Math.abs(event.clientY - cameraState.downY) > 4) cameraState.moved = true;
+        cameraState.lastX = event.clientX;
+        cameraState.lastY = event.clientY;
+        cameraState.yaw -= dx * .006;
+        cameraState.pitch = THREE.MathUtils.clamp(cameraState.pitch + dy * .004, .18, 1.12);
+      });
+      renderer.domElement.addEventListener("pointerleave", () => { hasMouseTarget = false; });
+      renderer.domElement.addEventListener("pointerup", () => { cameraState.dragging = false; });
+      renderer.domElement.addEventListener("wheel", (event) => {
+        cameraState.distance = THREE.MathUtils.clamp(cameraState.distance + event.deltaY * .006, 7, 16);
+      }, { passive: true });
+      renderer.domElement.addEventListener("touchmove", (event) => {
+        if (event.touches.length === 2) {
+          const distance = Math.hypot(
+            event.touches[0].clientX - event.touches[1].clientX,
+            event.touches[0].clientY - event.touches[1].clientY
+          );
+          if (renderer.domElement.dataset.touchDistance) {
+            const previous = Number(renderer.domElement.dataset.touchDistance);
+            cameraState.distance = THREE.MathUtils.clamp(cameraState.distance + (previous - distance) * .025, 7, 16);
+          }
+          renderer.domElement.dataset.touchDistance = String(distance);
+        }
+      }, { passive: true });
+      renderer.domElement.addEventListener("touchend", () => delete renderer.domElement.dataset.touchDistance);
+      window.addEventListener("keydown", (event) => {
+        const key = event.key.toLowerCase();
+        if (key === "escape") {
+          if (gameState === "playing") {
+            showOnlyScreen("pause-screen");
+            setGameState("paused");
+            keys.clear();
+          } else if (gameState === "paused") {
+            showOnlyScreen(null);
+            setGameState("playing");
+          } else if (gameState === "stageComplete") returnToMenu();
+          return;
+        }
+        if (["w","a","s","d","arrowup","arrowdown","arrowleft","arrowright"].includes(key) && gameState === "playing") {
+          keys.add(key);
+          event.preventDefault();
+        }
+        if (key === "e" && !event.repeat) {
+          toggleBattleBoxCarry();
+          event.preventDefault();
+        }
+      });
+      window.addEventListener("keyup", (event) => keys.delete(event.key.toLowerCase()));
+      window.addEventListener("blur", () => keys.clear());
+      document.querySelectorAll("[data-open-help]").forEach((button) => button.addEventListener("click", openHelp));
+      document.querySelectorAll("[data-open-custom]").forEach((button) => button.addEventListener("click", openCustomization));
+      document.querySelectorAll("[data-open-wardrobe]").forEach((button) => button.addEventListener("click", openWardrobe));
+      document.getElementById("play-button").addEventListener("click", () => startGame(lastPlayedStage));
+      document.getElementById("new-game-button").addEventListener("click", () => startGame(0));
+      document.getElementById("stage-select-button").addEventListener("click", openStageSelect);
+      document.getElementById("pause-stage-select").addEventListener("click", openStageSelect);
+      document.getElementById("close-stage-select").addEventListener("click", closeStageSelect);
+      document.getElementById("close-help").addEventListener("click", closeHelp);
+      document.getElementById("close-custom").addEventListener("click", closeCustomization);
+      document.getElementById("close-wardrobe").addEventListener("click", closeWardrobe);
+      document.getElementById("tutorial-next").addEventListener("click", advanceTutorial);
+      document.getElementById("pause-button").addEventListener("click", () => {
+        showOnlyScreen("pause-screen");
+        setGameState("paused");
+      });
+      document.getElementById("resume-button").addEventListener("click", () => {
+        showOnlyScreen(null);
+        setGameState("playing");
+      });
+      document.getElementById("pause-restart").addEventListener("click", restartStage);
+      document.getElementById("pause-menu").addEventListener("click", returnToMenu);
+      document.getElementById("next-button").addEventListener("click", moveToNextStage);
+      document.getElementById("stage-restart").addEventListener("click", restartStage);
+      document.getElementById("stage-menu").addEventListener("click", returnToMenu);
+      document.getElementById("stuck-restart").addEventListener("click", restartStage);
+      document.getElementById("stuck-menu").addEventListener("click", returnToMenu);
+      document.getElementById("battle-restart").addEventListener("click", restartStage);
+      document.getElementById("battle-menu").addEventListener("click", returnToMenu);
+      document.querySelectorAll(".touch-pad button").forEach((button) => {
+        const key = button.dataset.move;
+        button.addEventListener("pointerdown", (event) => { event.preventDefault(); keys.add(key); });
+        ["pointerup","pointercancel","pointerleave"].forEach((type) =>
+          button.addEventListener(type, () => keys.delete(key))
+        );
+      });
+
+      const clock = new THREE.Clock();
+      function animate() {
+        requestAnimationFrame(animate);
+        const dt = Math.min(clock.getDelta(), .05);
+        pushMessageCooldown = Math.max(0, pushMessageCooldown - dt);
+        if (gameState === "menu") cameraState.yaw += dt * .12;
+        if (gameState === "playing") {
+          if (stageData.survival) {
+            updateSurvival(dt);
+            if (gameState === "playing") {
+              movePlayer(dt);
+              applyKnockback(dt);
+              updateCarriedBattleBox();
+            }
+          } else {
+            updateTurret(dt);
+            if (gameState === "playing") {
+              movePlayer(dt);
+              applyKnockback(dt);
+            }
+          }
+        }
+        if (gameState === "battleEnding") updateBattleEnding(dt);
+        if (gameState === "battleOver") updateBattleDefeat(dt);
+        if (stageData.tetra && tetraFaces[tetraFaceIndex]) {
+          const blend = 1 - Math.exp(-10 * dt);
+          tetraVisualPosition.lerp(tetraSurfacePosition, blend);
+          player.position.copy(tetraVisualPosition);
+          player.quaternion.slerp(tetraTargetQuaternion, blend);
+          tetraCameraUp.lerp(tetraFaces[tetraFaceIndex].normal, blend).normalize();
+        }
+        if (stageData.cube && cubeFaces[cubeFaceIndex]) {
+          const blend = 1 - Math.exp(-10 * dt);
+          cubeVisualPosition.lerp(cubeFacePoint(cubeFaceIndex,cubeU,cubeV), blend);
+          player.position.copy(cubeVisualPosition);
+          player.quaternion.slerp(cubeTargetQuaternion, blend);
+          cubeCameraUp.lerp(cubeFaces[cubeFaceIndex].normal, blend).normalize();
+        }
+        updateMouseFacing(dt);
+        if (door && door.visible) {
+          if (stageData.tetra) {
+            door.userData.portal.material.opacity = (doorActive ? .74 : .42) + Math.sin(performance.now() * .004) * .12;
+          } else {
+            door.userData.portal.material.opacity = .48 + Math.sin(performance.now() * .004) * .16;
+            door.rotation.y = Math.sin(performance.now() * .001) * .035;
+          }
+        }
+        blockMeshes.forEach((block) => {
+          if (stageData.cube && cubeFaces[block.userData.faceIndex]) {
+            if (block.userData.targetSurfacePoint) {
+              const targetPosition = block.userData.targetSurfacePoint.clone()
+                .addScaledVector(cubeFaces[block.userData.faceIndex].normal, .46);
+              block.position.lerp(targetPosition, 1 - Math.exp(-14 * dt));
+            }
+            if (block.userData.targetQuaternion) {
+              block.quaternion.slerp(block.userData.targetQuaternion, 1 - Math.exp(-12 * dt));
+            }
+          } else {
+            if (block.userData.targetQuaternion) {
+              block.quaternion.slerp(block.userData.targetQuaternion, 1 - Math.exp(-10 * dt));
+            }
+            block.rotation.x = THREE.MathUtils.damp(block.rotation.x, 0, 7, dt);
+            block.rotation.z = THREE.MathUtils.damp(block.rotation.z, 0, 7, dt);
+          }
+          if (block.userData.disappearing) {
+            block.userData.disappearTime += dt;
+            const scaleTarget = block.userData.disappearTime < .12 ? 1 : .08;
+            const blockScale = THREE.MathUtils.damp(block.scale.x, scaleTarget, 10, dt);
+            block.scale.setScalar(blockScale);
+            if (block.material) {
+              block.material.opacity = THREE.MathUtils.damp(block.material.opacity, 0, 8, dt);
+            }
+            if (block.userData.disappearTime > .48) {
+              block.visible = false;
+              block.scale.setScalar(1);
+              block.userData.disappearing = false;
+            }
+          }
+          block.rotation.x = THREE.MathUtils.damp(block.rotation.x, 0, 7, dt);
+          block.rotation.z = THREE.MathUtils.damp(block.rotation.z, 0, 7, dt);
+        });
+        const walking = gameState === "playing" && movementDirection();
+        body.position.y = THREE.MathUtils.damp(
+          body.position.y,
+          walking ? .57 + Math.sin(performance.now() * .018) * .025 : .57,
+          walking ? 14 : 8,
+          dt
+        );
+        updateCamera();
+        renderer.render(scene, camera);
+      }
+      document.querySelectorAll(".screen").forEach((screen) => {
+        screen.addEventListener("pointerdown", (event) => {
+          if (event.target === screen) event.stopPropagation();
+        });
+      });
+      addEventListener("resize", () => {
+        camera.aspect = innerWidth / innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(innerWidth, innerHeight);
+      });
+      try {
+        buildStage(lastPlayedStage);
+        applySelectedOutfit();
+        setGameState("menu");
+        showOnlyScreen("menu-screen");
+        loading.remove();
+        animate();
+      } catch (error) {
+        loading.textContent = `게임 시작 오류: ${error.name || "Error"} — ${error.message || String(error)}\n${error.stack || ""}`;
+        console.error(error);
+      }
+    })();
+  </script>
+</body>
+</html>
