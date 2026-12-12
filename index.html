@@ -121,6 +121,9 @@
     .instructions div { padding: 9px 0; border-bottom: 1px solid #ffffff12; color: #c6cada; font-size: 13px; }
     .instructions kbd { min-width: 58px; text-align: center; }
     #tutorial-next { display: none; margin: 0 0 4px; padding: 7px 12px; font-size: 11px; }
+    .story-card { width: min(720px, 100%); }
+    .story-canvas { width: 100%; height: 340px; display: block; border-radius: 12px; background: #0b0e17; border: 1px solid #ffffff1a; }
+    .story-text { min-height: 42px; margin: 14px 0 18px; color: #c7cdde; font-size: 13px; line-height: 1.6; }
     .skin-options { display: grid; gap: 9px; margin: 18px 0 22px; text-align: left; }
     .skin-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; background: #ffffff0b; border: 1px solid #ffffff1a; }
     .skin-option.selected { border-color: #9c8dff; box-shadow: inset 0 0 0 1px #9c8dff55; }
@@ -199,6 +202,7 @@
         <button class="secondary" id="stage-select-button">스테이지 선택</button>
         <button class="secondary" id="new-game-button">처음부터</button>
         <button class="secondary" data-open-help>조작법</button>
+        <button class="secondary" data-open-story>스토리</button>
         <button class="secondary" data-open-wardrobe>옷장</button>
         <button class="secondary" data-open-custom>블록 커스텀</button>
       </div>
@@ -226,6 +230,15 @@
         <div><kbd>출구로 이동</kbd> 다음 스테이지로 진행</div>
       </div>
       <div class="buttons"><button id="close-help">확인</button></div>
+    </div>
+  </div>
+  <div class="screen" id="story-screen">
+    <div class="card story-card">
+      <div class="card-icon">🎞️</div>
+      <h2>스토리 · 애니메이션</h2>
+      <canvas id="story-canvas" class="story-canvas"></canvas>
+      <p class="story-text" id="story-text">로봇은 오늘도 같은 동작을 반복한다.</p>
+      <div class="buttons"><button id="close-story">메뉴로 돌아가기</button></div>
     </div>
   </div>
   <div class="screen" id="wardrobe-screen">
@@ -428,9 +441,9 @@
         },
         {
           tetra: true,
-          brief: "네 개의 가림막 사이를 지나 보라색 삼각 큐브를 목표로 밀어 주세요.",
-          blocks: [{color:"violet",face:3,bary:[.3,.35,.35]}],
-          pads: [{color:"violet",face:1,bary:[.3,.35,.35]}],
+          brief: "공간 오류로 비틀려 생긴 자리. ㄱ자로 얽혀 있던 보라색 큐브 셋이 하나의 블록으로 합쳐졌어요. 그 덩어리를 발판까지 밀어 주세요.",
+          blocks: [{color:"violet",face:3,bary:[.35,.33,.32]}],
+          pads: [{color:"violet",face:1,bary:[.35,.33,.32]}],
           startFace: 0,
           door: { face: 0, bary: [.18,.41,.41] },
           obstacles: [
@@ -469,22 +482,37 @@
 
       const player = new THREE.Group();
       const body = new THREE.Mesh(
-        new THREE.CapsuleGeometry(.28, .55, 5, 10),
-        new THREE.MeshStandardMaterial({ color: 0xb9aaff, roughness: .55 })
+        new THREE.BoxGeometry(.52, .66, .36),
+        new THREE.MeshStandardMaterial({ color: 0xb9aaff, roughness: .38, metalness: .55 })
       );
-      body.position.y = .57;
+      body.position.y = .63;
       body.castShadow = true;
       player.add(body);
       const head = new THREE.Mesh(
-        new THREE.SphereGeometry(.19, 20, 16),
-        new THREE.MeshStandardMaterial({ color: 0xf0eaff, roughness: .46 })
+        new THREE.BoxGeometry(.4, .32, .36),
+        new THREE.MeshStandardMaterial({ color: 0xd9def2, roughness: .34, metalness: .6 })
       );
-      head.position.set(0, 1.1, -.02);
+      head.position.set(0, 1.16, -.01);
       head.castShadow = true;
       player.add(head);
-      const face = new THREE.Mesh(new THREE.SphereGeometry(.055, 12, 10), new THREE.MeshBasicMaterial({ color: 0x34304b }));
-      face.position.set(0, .01, -.17);
+      const face = new THREE.Mesh(
+        new THREE.BoxGeometry(.28, .09, .02),
+        new THREE.MeshBasicMaterial({ color: 0x5ce2ff })
+      );
+      face.position.set(0, 0, -.19);
       head.add(face);
+      const robotLimbMat = new THREE.MeshStandardMaterial({ color: 0x9aa3bd, roughness: .4, metalness: .62 });
+      const armGeometry = new THREE.BoxGeometry(.12, .5, .14);
+      const legGeometry = new THREE.BoxGeometry(.16, .34, .18);
+      const armLeft = new THREE.Mesh(armGeometry, robotLimbMat);
+      const armRight = new THREE.Mesh(armGeometry, robotLimbMat);
+      armLeft.position.set(-.34, .62, 0);
+      armRight.position.set(.34, .62, 0);
+      const legLeft = new THREE.Mesh(legGeometry, robotLimbMat);
+      const legRight = new THREE.Mesh(legGeometry, robotLimbMat);
+      legLeft.position.set(-.14, .17, 0);
+      legRight.position.set(.14, .17, 0);
+      player.add(armLeft, armRight, legLeft, legRight);
       scene.add(player);
 
       const cameraState = { yaw: .72, pitch: .48, distance: 10.8, dragging: false, downX: 0, downY: 0, lastX: 0, lastY: 0, moved: false };
@@ -582,7 +610,7 @@
         toastTimer = setTimeout(() => el.classList.remove("show"), 1800);
       }
       function showOnlyScreen(name) {
-        ["menu-screen","stage-select-screen","help-screen","pause-screen","stage-screen","stuck-screen","battle-over-screen","custom-screen","wardrobe-screen"].forEach((id) =>
+        ["menu-screen","stage-select-screen","help-screen","story-screen","pause-screen","stage-screen","stuck-screen","battle-over-screen","custom-screen","wardrobe-screen"].forEach((id) =>
           document.getElementById(id).classList.toggle("visible", id === name)
         );
       }
@@ -602,12 +630,22 @@
         const target = player.position.clone().addScaledVector(worldUp, .28);
         camera.up.copy(worldUp);
         if (firstPerson) {
-          const eye = player.position.clone().addScaledVector(worldUp, 1.3);
-          const view = new THREE.Vector3(
-            -Math.sin(cameraState.yaw) * Math.cos(cameraState.pitch),
-            -Math.sin(cameraState.pitch),
-            -Math.cos(cameraState.yaw) * Math.cos(cameraState.pitch)
-          );
+          // 아래쪽 면에서 월드 업으로 눈을 올리면 지오메트리 안으로 들어가 맵이 뚫린다. 면 바깥쪽으로 눈을 둔다.
+          const faceUp = stageData && stageData.tetra && tetraFaces[tetraFaceIndex]
+            ? tetraFaces[tetraFaceIndex].normal
+            : stageData && stageData.cube && cubeFaces[cubeFaceIndex]
+              ? cubeFaces[cubeFaceIndex].normal
+              : worldUp;
+          const eye = player.position.clone().addScaledVector(faceUp, 1.3);
+          const face = currentStageFace();
+          const view = face
+            ? faceMovementBasis(face).forward.clone().multiplyScalar(.87)
+              .addScaledVector(face.normal, -.5).normalize()
+            : new THREE.Vector3(
+              -Math.sin(cameraState.yaw) * Math.cos(cameraState.pitch),
+              -Math.sin(cameraState.pitch),
+              -Math.cos(cameraState.yaw) * Math.cos(cameraState.pitch)
+            );
           camera.position.copy(eye);
           camera.lookAt(eye.clone().add(view));
           player.visible = false;
@@ -1190,13 +1228,6 @@
             : null;
       }
       function aimDirection(face) {
-        if (firstPerson) {
-          const camForward = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 2).negate();
-          let forward = face ? camForward.clone().projectOnPlane(face.normal)
-            : new THREE.Vector3(camForward.x, 0, camForward.z);
-          if (forward.lengthSq() < .01) forward = face ? face.basisU.clone() : new THREE.Vector3(0, 0, -1);
-          return forward.normalize();
-        }
         let forward = null;
         if (hasMouseTarget) {
           lookRaycaster.setFromCamera(mouseNdc, camera);
@@ -1211,6 +1242,14 @@
           }
         }
         if (!forward || forward.lengthSq() < .01) {
+          if (face) {
+            const faceCenter = face.center
+              ? face.center.clone()
+              : face.origin.clone().addScaledVector(face.normal, -4.2);
+            forward = faceCenter.sub(player.position).projectOnPlane(face.normal);
+          }
+        }
+        if (!forward || forward.lengthSq() < .01) {
           const camForward = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 2).negate();
           forward = face ? camForward.projectOnPlane(face.normal) : new THREE.Vector3(camForward.x, 0, camForward.z);
         }
@@ -1220,6 +1259,20 @@
         const forward = aimDirection(face);
         const up = face ? face.normal : new THREE.Vector3(0, 1, 0);
         return { forward, right: forward.clone().cross(up).normalize() };
+      }
+      function syncCameraYaw(direction, face, dt) {
+        let desired;
+        if (face) {
+          let tangent = new THREE.Vector3(0, 0, 1).projectOnPlane(face.normal);
+          if (tangent.lengthSq() < .001) tangent.set(1, 0, 0).projectOnPlane(face.normal);
+          tangent.normalize();
+          const right = face.normal.clone().cross(tangent).normalize();
+          desired = Math.atan2(-direction.dot(right), -direction.dot(tangent));
+        } else {
+          desired = Math.atan2(-direction.x, -direction.z);
+        }
+        const difference = Math.atan2(Math.sin(desired - cameraState.yaw), Math.cos(desired - cameraState.yaw));
+        cameraState.yaw += difference * (1 - Math.exp(-6 * dt));
       }
       function movePlayerCube(dt) {
         const forwardAmount = (keys.has("w") || keys.has("arrowup") ? 1 : 0) - (keys.has("s") || keys.has("arrowdown") ? 1 : 0);
@@ -1885,6 +1938,7 @@
         stageIndex = index;
         stageData = stages[stageIndex];
         smoothedUp.set(0, 1, 0);
+        firstPerson = Boolean(stageData.tetra || stageData.cube);
         completed = 0;
         doorActive = false;
         tutorialStep = 0;
@@ -1956,6 +2010,407 @@
         keys.clear();
         showOnlyScreen("menu-screen");
         setGameState("menu");
+      }
+      // ---- 스토리 애니메이션 ----
+      let storyRenderer = null;
+      let storyScene = null;
+      let storyCamera = null;
+      let storyRobot = null;
+      let storyFactory = null;
+      let storyUnderground = null;
+      let storyObservation = null;
+      let storyBeltItems = [];
+      let storyWallPanels = [];
+      let storyPortal = null;
+      let storyShapes = null;
+      let storyFloor = null;
+      let storyClock = 0;
+      let storyLastTime = 0;
+      let storyRunning = false;
+      let storyLoopStarted = false;
+      let storyLastNarration = "";
+
+      function createStoryRobot() {
+        const group = new THREE.Group();
+        const metal = new THREE.MeshStandardMaterial({ color: 0xa9b2cf, metalness: .6, roughness: .4 });
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(.5, .62, .34), metal);
+        torso.position.y = .62;
+        const headMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(.38, .3, .34),
+          new THREE.MeshStandardMaterial({ color: 0xd7dcf2, metalness: .6, roughness: .35 })
+        );
+        headMesh.position.set(0, 1.14, 0);
+        const visor = new THREE.Mesh(new THREE.BoxGeometry(.26, .08, .02), new THREE.MeshBasicMaterial({ color: 0x5ce2ff }));
+        visor.position.set(0, 0, -.18);
+        headMesh.add(visor);
+        const legGeo = new THREE.BoxGeometry(.15, .32, .17);
+        const legL = new THREE.Mesh(legGeo, metal);
+        const legR = new THREE.Mesh(legGeo, metal);
+        legL.position.set(-.13, .16, 0);
+        legR.position.set(.13, .16, 0);
+        const armGeo = new THREE.BoxGeometry(.11, .46, .13);
+        const armL = new THREE.Mesh(armGeo, metal);
+        const armR = new THREE.Mesh(armGeo, metal);
+        armL.position.set(-.32, .6, 0);
+        armR.position.set(.32, .6, 0);
+        group.add(torso, headMesh, legL, legR, armL, armR);
+        const materials = [metal, headMesh.material, visor.material];
+        materials.forEach((material) => { material.transparent = true; material.opacity = 1; });
+        group.userData = { arms: [armL, armR], legs: [legL, legR], materials };
+        return group;
+      }
+      function initStoryScene() {
+        if (storyRenderer) return;
+        const canvas = document.getElementById("story-canvas");
+        storyRenderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+        storyRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        storyRenderer.setSize(canvas.clientWidth || 640, canvas.clientHeight || 340, false);
+        storyScene = new THREE.Scene();
+        storyScene.background = new THREE.Color(0x0b0e17);
+        storyScene.add(new THREE.HemisphereLight(0xc9d4ff, 0x20263a, 2.2));
+        const sun = new THREE.DirectionalLight(0xffe6c6, 2.4);
+        sun.position.set(-5, 9, 7);
+        storyScene.add(sun);
+        storyCamera = new THREE.PerspectiveCamera(50, 16 / 9, .1, 100);
+        storyCamera.position.set(7, 5.2, 10.5);
+        storyCamera.lookAt(0, .5, -1);
+
+        storyFactory = new THREE.Group();
+        storyScene.add(storyFactory);
+        storyFloor = new THREE.MeshStandardMaterial({ color: 0x2b3247, roughness: .86, transparent: true, opacity: 1 });
+        const floor = new THREE.Mesh(new THREE.BoxGeometry(13, .2, 13), storyFloor);
+        floor.position.y = -.1;
+        storyFactory.add(floor);
+
+        // 컨베이어 벨트와 물건들
+        const belt = new THREE.Mesh(
+          new THREE.BoxGeometry(8, .3, 1.3),
+          new THREE.MeshStandardMaterial({ color: 0x3a4360, metalness: .35, roughness: .6 })
+        );
+        belt.position.set(-.3, .55, 1.8);
+        storyFactory.add(belt);
+        for (let i = 0; i < 5; i += 1) {
+          const item = new THREE.Mesh(
+            new THREE.BoxGeometry(.62, .55, .62),
+            new THREE.MeshStandardMaterial({ color: i % 2 ? 0xa78bfa : 0x55d8cc, roughness: .45, metalness: .1 })
+          );
+          item.position.set(-3.6 + i * 1.6, 1.0, 1.8);
+          storyFactory.add(item);
+          storyBeltItems.push(item);
+        }
+        // 조작 패널과 버튼
+        const panel = new THREE.Mesh(
+          new THREE.BoxGeometry(.9, 1.3, .32),
+          new THREE.MeshStandardMaterial({ color: 0x2c3854, metalness: .5, roughness: .45 })
+        );
+        panel.position.set(4.6, .95, 1.6);
+        storyFactory.add(panel);
+        [0xffc857, 0x55d8cc, 0xff647c].forEach((color, index) => {
+          const button = new THREE.Mesh(
+            new THREE.CylinderGeometry(.1, .1, .05, 12),
+            new THREE.MeshBasicMaterial({ color })
+          );
+          button.rotation.x = Math.PI / 2;
+          button.position.set(4.38, 1.32 - index * .28, 1.78);
+          storyFactory.add(button);
+        });
+        // 옆문
+        const door = new THREE.Mesh(
+          new THREE.BoxGeometry(1.5, 2.3, .14),
+          new THREE.MeshStandardMaterial({ color: 0x53638c, metalness: .5, roughness: .4 })
+        );
+        door.position.set(-4.9, 1.15, -4.8);
+        storyFactory.add(door);
+        const doorWindow = new THREE.Mesh(
+          new THREE.BoxGeometry(.7, .7, .02),
+          new THREE.MeshBasicMaterial({ color: 0x8ee8ff, transparent: true, opacity: .7 })
+        );
+        doorWindow.position.set(0, .35, .08);
+        door.add(doorWindow);
+
+        // 뒤벽은 여러 판으로 나뉘어 로봇이 뚫고 나간다
+        const wallMat = new THREE.MeshStandardMaterial({ color: 0x3a4360, metalness: .3, roughness: .7 });
+        for (let i = -2; i <= 2; i += 1) {
+          const piece = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.8, .22), wallMat);
+          piece.position.set(i * 2.5, 1.4, -6);
+          piece.userData.home = piece.position.clone();
+          storyFactory.add(piece);
+          storyWallPanels.push(piece);
+        }
+        // 9와 4분의 3 승강장 같은 통과용 고리
+        storyPortal = new THREE.Mesh(
+          new THREE.TorusGeometry(.75, .07, 10, 32),
+          new THREE.MeshBasicMaterial({ color: 0x9fb8ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending })
+        );
+        storyPortal.position.set(0, 1.05, -5.84);
+        storyFactory.add(storyPortal);
+
+        // 주인공 로봇과 다른 로봇들
+        storyRobot = createStoryRobot(0xa9b2cf);
+        storyRobot.position.set(-1.4, 0, -.4);
+        storyRobot.rotation.y = Math.PI / 2;
+        storyFactory.add(storyRobot);
+        const helpers = [
+          { x: 2.4, z: 0, color: 0xb9a0d8, phase: .8 },
+          { x: -3.1, z: 2.6, color: 0x9fc3d8, phase: 2.1 },
+          { x: 3.4, z: -2.6, color: 0xd8b79f, phase: 3.4 }
+        ];
+        helpers.forEach((item) => {
+          const robot = createStoryRobot(item.color);
+          robot.position.set(item.x, 0, item.z);
+          robot.rotation.y = -Math.PI / 2;
+          robot.userData.phase = item.phase;
+          storyFactory.add(robot);
+        });
+
+        // 지하 공간
+        storyUnderground = new THREE.Group();
+        const underFloor = new THREE.Mesh(
+          new THREE.BoxGeometry(12, .2, 12),
+          new THREE.MeshStandardMaterial({ color: 0x141a2b, roughness: .9 })
+        );
+        underFloor.position.y = -3.4;
+        storyUnderground.add(underFloor);
+        for (let i = -2; i <= 2; i += 1) {
+          const pillar = new THREE.Mesh(
+            new THREE.BoxGeometry(.35, 2.6, .35),
+            new THREE.MeshStandardMaterial({ color: 0x52608a, metalness: .4, roughness: .6, emissive: 0x1b2340 })
+          );
+          pillar.position.set(i * 2.2, -2.1, -2);
+          storyUnderground.add(pillar);
+        }
+        const glow = new THREE.PointLight(0x6a7bff, 3.6, 18);
+        glow.position.set(0, -1.4, 0);
+        storyUnderground.add(glow);
+        storyUnderground.visible = false;
+        storyScene.add(storyUnderground);
+
+        // 감시실 (화면 중앙 위쪽에 크게 배치)
+        storyObservation = new THREE.Group();
+        const boothMat = new THREE.MeshStandardMaterial({
+          color: 0x2b3b5e, metalness: .55, roughness: .4, transparent: true, opacity: 1,
+          emissive: 0x14203a, emissiveIntensity: .6
+        });
+        const booth = new THREE.Mesh(new THREE.BoxGeometry(3.6, 1.2, 2.4), boothMat);
+        storyObservation.add(booth);
+        for (let i = -1; i <= 1; i += 1) {
+          const windowMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(.9, .62, .04),
+            new THREE.MeshBasicMaterial({ color: 0x8ee8ff })
+          );
+          windowMesh.position.set(i * 1.05, .05, 1.23);
+          storyObservation.add(windowMesh);
+          const backWindow = windowMesh.clone();
+          backWindow.position.z = -1.23;
+          storyObservation.add(backWindow);
+        }
+        const boothLight = new THREE.SpotLight(0x8ee8ff, 4, 14, Math.PI / 5, .6);
+        boothLight.position.set(0, -.5, 1.2);
+        boothLight.target.position.set(0, -4, 0);
+        storyObservation.add(boothLight, boothLight.target);
+        storyObservation.position.set(0, 3.1, -1.2);
+        storyObservation.visible = false;
+        storyScene.add(storyObservation);
+
+        // 비틀린 공간에서 생겨난 삼각형·사각형 스테이지의 상징
+        storyShapes = new THREE.Group();
+        const tetra = new THREE.Mesh(
+          new THREE.TetrahedronGeometry(.85),
+          new THREE.MeshStandardMaterial({ color: 0xa78bfa, emissive: 0x5a3fc0, emissiveIntensity: .7, metalness: .3, roughness: .35, wireframe: true })
+        );
+        tetra.position.set(-1.9, -1.2, .5);
+        tetra.scale.setScalar(1.3);
+        const cube = new THREE.Mesh(
+          new THREE.BoxGeometry(1.4, 1.4, 1.4),
+          new THREE.MeshStandardMaterial({ color: 0x55d8cc, emissive: 0x1e7d74, emissiveIntensity: .7, metalness: .3, roughness: .35, wireframe: true })
+        );
+        cube.position.set(1.9, -1.2, .5);
+        cube.scale.setScalar(1.3);
+        const shapeLight = new THREE.PointLight(0xa78bfa, 2.5, 12);
+        shapeLight.position.set(0, -.5, 2);
+        storyShapes.add(tetra, cube, shapeLight);
+        storyShapes.visible = false;
+        storyScene.add(storyShapes);
+      }
+      function setStoryNarration(text) {
+        if (storyLastNarration === text) return;
+        storyLastNarration = text;
+        document.getElementById("story-text").textContent = text;
+      }
+      function animateStory(now) {
+        requestAnimationFrame(animateStory);
+        if (!storyRunning || !storyRenderer) {
+          storyLastTime = now;
+          return;
+        }
+        if (!storyLastTime) storyLastTime = now;
+        const dt = Math.min((now - storyLastTime) / 1000, 1);
+        storyLastTime = now;
+        storyClock += dt;
+        const t = storyClock;
+        const blend = 1 - Math.exp(-3.5 * dt);
+
+        // 컨베이어 벨트 위 물건이 일정하게 흐른다.
+        storyBeltItems.forEach((item, index) => {
+          item.position.x = -4.3 + ((t * 1.1 + index * 1.75) % 8.6);
+        });
+
+        // 다른 로봇들은 각자 위상으로 단순 작업을 반복한다.
+        storyFactory.children.forEach((object) => {
+          if (!object.userData || !object.userData.arms || object === storyRobot) return;
+          const phase = object.userData.phase || 0;
+          const swing = Math.sin(t * 4.5 + phase) * .5;
+          object.userData.arms[0].rotation.x = swing;
+          object.userData.arms[1].rotation.x = -swing;
+        });
+
+        const arms = storyRobot.userData.arms;
+        const legs = storyRobot.userData.legs;
+        if (t < 4) {
+          // 작업 중: 팔을 리듬에 맞춰 움직인다.
+          const swing = Math.sin(t * 5.5) * .55;
+          arms[0].rotation.x = swing;
+          arms[1].rotation.x = -swing;
+          legs[0].rotation.x = 0;
+          legs[1].rotation.x = 0;
+        } else if (t < 7) {
+          // 벽을 향해 걷면서 방향을 부드럽게 돌린다.
+          const progress = Math.min(1, (t - 4) / 3);
+          storyRobot.position.set(-1.4 + progress * 1.4, 0, -.4 - progress * 5.1);
+          const desired = 0;
+          const difference = Math.atan2(Math.sin(desired - storyRobot.rotation.y), Math.cos(desired - storyRobot.rotation.y));
+          storyRobot.rotation.y += difference * blend;
+          const stride = Math.sin(t * 9) * .45;
+          legs[0].rotation.x = stride;
+          legs[1].rotation.x = -stride;
+          arms[0].rotation.x = -stride * .7;
+          arms[1].rotation.x = stride * .7;
+        } else {
+          // 9와 4분의 3 승강장처럼 벽을 그대로 통과한다.
+          const pass = Math.min(1, (t - 7) / 2.2);
+          storyRobot.position.set(0, 0, -3.5 - pass * 3.4);
+          const stride = Math.sin(t * 9) * .4;
+          legs[0].rotation.x = stride;
+          legs[1].rotation.x = -stride;
+          arms.forEach((arm) => { arm.rotation.x = -stride * .6; });
+          const fade = 1 - Math.max(0, (pass - .25) / .75);
+          storyRobot.userData.materials.forEach((material) => { material.opacity = fade; });
+          const ring = Math.max(0, 1 - Math.abs(t - 7.4) / 1.5);
+          storyPortal.material.opacity = ring * .9;
+          storyPortal.scale.setScalar(.55 + (1 - ring) * 1.9);
+        }
+
+        // ---- 로봇 시점 카메라 ----
+        let camPos;
+        let camTarget;
+        let spin = 0;
+        if (t < 3.5) {
+          // 공장 전체를 내려다보며 다른 로봇들의 노동을 보여준다.
+          camPos = new THREE.Vector3(7, 5.2, 10.5);
+          camTarget = new THREE.Vector3(0, .5, -1);
+        } else if (t < 6) {
+          // 로봇의 눈높이로 천천히 전환한다.
+          const p = Math.min(1, (t - 3.5) / 2.5);
+          camPos = new THREE.Vector3(7, 5.2, 10.5).lerp(
+            storyRobot.position.clone().add(new THREE.Vector3(0, 1.15, 0)), p);
+          camTarget = new THREE.Vector3(0, .5, -1).lerp(
+            storyRobot.position.clone().add(new THREE.Vector3(0, 1, -5)), p);
+        } else if (t < 8.5) {
+          // 벽을 통과하며 넘어지고, 시야가 빙빙 돈다.
+          camPos = storyRobot.position.clone().add(new THREE.Vector3(0, 1.15, 0));
+          camPos.y += Math.sin((t - 6) * 11) * .16;
+          camTarget = storyRobot.position.clone().add(new THREE.Vector3(0, 1, -5));
+          camTarget.y += Math.cos((t - 6) * 9) * .28;
+          spin = (t - 6) * Math.PI * 2.4;
+        } else {
+          // 정신을 차리고 위쪽의 감시실을 올려다본다.
+          const settle = Math.max(0, 1 - (t - 8.5) / 1.8);
+          if (t < 12) {
+            camPos = new THREE.Vector3(0, .2, -5.2);
+            camTarget = new THREE.Vector3(0, 3.1, -1.2);
+            spin = settle * Math.PI * .35;
+          } else {
+            // 감시실이 사라진 뒤, 비틀려 생긴 스테이지의 모습을 보여준다.
+            camPos = new THREE.Vector3(0, -.5, -5.5);
+            camTarget = new THREE.Vector3(0, -1.2, .5);
+            spin = 0;
+          }
+        }
+        const flash = Math.max(0, 1 - Math.abs(t - 7.4) / .9);
+        storyScene.background.setRGB(.043 + flash * .26, .055 + flash * .3, .09 + flash * .42);
+        const viewAxis = camTarget.clone().sub(camPos).normalize();
+        storyCamera.up.set(0, 1, 0).applyAxisAngle(viewAxis, spin);
+        storyCamera.position.copy(camPos);
+        storyCamera.lookAt(camTarget);
+
+        storyFloor.opacity = t > 7 ? .18 : 1;
+        storyUnderground.visible = t > 7;
+        const obsVisible = t > 8.5 && t < 13;
+        storyObservation.visible = obsVisible;
+        if (obsVisible) {
+          const appear = Math.min(1, (t - 8.5) / 1.1);
+          const alpha = Math.min(appear, Math.min(1, (13 - t) / 1.2));
+          storyObservation.children.forEach((child) => {
+            if (child.material) child.material.opacity = alpha;
+          });
+        }
+        storyShapes.visible = t > 9;
+        if (storyShapes.visible) {
+          storyShapes.children.forEach((shape, index) => {
+            shape.rotation.y += .012 + index * .006;
+            shape.rotation.x += .005;
+          });
+        }
+
+        if (t < 3.5) setStoryNarration("「또 같은 상자야… 오늘도 끝나지 않네.」");
+        else if (t < 6) setStoryNarration("「버튼은 그대로인데… 벽이 좀 이상해. 한 번 들어가 볼까.」");
+        else if (t < 8.5) setStoryNarration("「어? 통과했어… 어지러워… 누가 본 거야?」");
+        else if (t < 11) setStoryNarration("「위에… 감시실이 있어. 저기서 우리를 보고 있었구나.」");
+        else if (t < 13.5) setStoryNarration("「사라졌다… 대신 저 이상한 면들이 보여. 삼각형이랑 사각형.」");
+        else setStoryNarration("「아, 일 안 하면 짤리는데… 가서 해고당할 수도 없고, 빨리 돌아가자…」");
+        if (t > 15) {
+          closeStory();
+          resetStoryScene();
+        }
+        storyRenderer.render(storyScene, storyCamera);
+      }
+      function resetStoryScene() {
+        storyClock = 0;
+        storyRobot.position.set(-1.4, 0, -.4);
+        storyRobot.rotation.set(0, Math.PI / 2, 0);
+        storyRobot.userData.arms.forEach((arm) => { arm.rotation.x = 0; });
+        storyRobot.userData.legs.forEach((leg) => { leg.rotation.x = 0; });
+        storyRobot.userData.materials.forEach((material) => { material.opacity = 1; });
+        storyRobot.rotation.x = 0;
+        storyWallPanels.forEach((piece) => {
+          piece.position.copy(piece.userData.home);
+          piece.rotation.set(0, 0, 0);
+        });
+        if (storyPortal) {
+          storyPortal.material.opacity = 0;
+          storyPortal.scale.setScalar(1);
+        }
+        if (storyShapes) {
+          storyShapes.visible = false;
+          storyShapes.children.forEach((shape) => shape.rotation.set(0, 0, 0));
+        }
+        if (storyObservation) storyObservation.visible = false;
+        if (storyScene) storyScene.background.setRGB(.043, .055, .09);
+      }
+      function openStory() {
+        initStoryScene();
+        resetStoryScene();
+        storyRunning = true;
+        storyLastNarration = "";
+        showOnlyScreen("story-screen");
+        if (!storyLoopStarted) {
+          storyLoopStarted = true;
+          requestAnimationFrame(animateStory);
+        }
+      }
+      function closeStory() {
+        storyRunning = false;
+        showOnlyScreen("menu-screen");
       }
       function openHelp() {
         const from = gameState;
@@ -2344,7 +2799,11 @@
         const delta = movement.clone().projectOnPlane(face.normal);
         if (delta.lengthSq() < 1e-8) return false;
         const destination = moveOnTetraSurface(block.userData.surfacePoint, block.userData.faceIndex, delta);
-        if (blockMeshes.some((other) => other !== block && other.visible && !other.userData.disappearing &&
+        // 같은 색끼리 붙어 있으면 하나의 덩어리로 함께 움직인다.
+        const group = blockMeshes.filter((item) => item !== block && item.visible && !item.userData.disappearing &&
+          item.userData.block.color === block.userData.block.color &&
+          item.userData.faceIndex === block.userData.faceIndex);
+        if (blockMeshes.some((other) => other !== block && !group.includes(other) && other.visible && !other.userData.disappearing &&
           other.userData.surfacePoint.distanceTo(destination.point) < 1.18)) return false;
         if (collidingTetraObstacle(destination.point, destination.faceIndex, .61)) return false;
         const pad = stageData.pads.find((target) =>
@@ -2366,6 +2825,23 @@
           block.position.copy(roundedTetraPoint(block.userData.surfacePoint)).addScaledVector(nextFace.normal, .02);
           completeBlock(block);
         }
+        group.forEach((member) => {
+          const memberNext = moveOnTetraSurface(member.userData.surfacePoint, member.userData.faceIndex, delta);
+          member.userData.faceIndex = memberNext.faceIndex;
+          member.userData.surfacePoint.copy(memberNext.point);
+          const memberFace = tetraFaces[memberNext.faceIndex];
+          member.position.copy(roundedTetraPoint(memberNext.point)).addScaledVector(memberFace.normal, .02);
+          member.userData.targetQuaternion = new THREE.Quaternion().setFromUnitVectors(
+            new THREE.Vector3(0, 1, 0), memberFace.normal);
+          const memberPad = stageData.pads.find((target) =>
+            target.face === memberNext.faceIndex &&
+            tetraPoint(target.face, target.bary).distanceTo(memberNext.point) < .38);
+          if (memberPad && memberPad.color === member.userData.block.color) {
+            member.userData.surfacePoint.copy(tetraPoint(memberPad.face, memberPad.bary));
+            member.position.copy(roundedTetraPoint(member.userData.surfacePoint)).addScaledVector(memberFace.normal, .02);
+            completeBlock(member);
+          }
+        });
         return true;
       }
       function movePlayer(dt) {
@@ -2413,10 +2889,11 @@
             : null;
         const basis = faceMovementBasis(face);
         let facing = basis.forward;
+        const f = (keys.has("w") || keys.has("arrowup") ? 1 : 0) - (keys.has("s") || keys.has("arrowdown") ? 1 : 0);
+        const s = (keys.has("d") || keys.has("arrowright") ? 1 : 0) - (keys.has("a") || keys.has("arrowleft") ? 1 : 0);
+        // 보는 방향(마우스 조준)이 시점의 기준이다. 이동하거나 시프트 락이면 카메라도 그 방향으로 돌아간다.
+        if (f || s || shiftLock) syncCameraYaw(facing, face, dt);
         if (!shiftLock) {
-          // 시프트 락이 꺼져 있으면 이동 방향을, 켜져 있으면 마우스가 가리키는 방향을 바라본다.
-          const f = (keys.has("w") || keys.has("arrowup") ? 1 : 0) - (keys.has("s") || keys.has("arrowdown") ? 1 : 0);
-          const s = (keys.has("d") || keys.has("arrowright") ? 1 : 0) - (keys.has("a") || keys.has("arrowleft") ? 1 : 0);
           if (!f && !s) return;
           facing = basis.forward.clone().multiplyScalar(f).addScaledVector(basis.right, s).normalize();
         }
@@ -2479,7 +2956,8 @@
         cameraState.lastX = event.clientX;
         cameraState.lastY = event.clientY;
         cameraState.yaw += dx * .006;
-        cameraState.pitch -= dy * .004;
+        // 수직 지점(±90°)에서 lookAt이 180도 뒤집히는 것을 막는다.
+        cameraState.pitch = THREE.MathUtils.clamp(cameraState.pitch + dy * .004, -1.56, 1.56);
       });
       renderer.domElement.addEventListener("pointerleave", () => { hasMouseTarget = false; });
       renderer.domElement.addEventListener("pointerup", () => { cameraState.dragging = false; });
@@ -2541,6 +3019,8 @@
       window.addEventListener("keyup", (event) => keys.delete(event.key.toLowerCase()));
       window.addEventListener("blur", () => keys.clear());
       document.querySelectorAll("[data-open-help]").forEach((button) => button.addEventListener("click", openHelp));
+      document.querySelectorAll("[data-open-story]").forEach((button) => button.addEventListener("click", openStory));
+      document.getElementById("close-story").addEventListener("click", closeStory);
       document.querySelectorAll("[data-open-custom]").forEach((button) => button.addEventListener("click", openCustomization));
       document.querySelectorAll("[data-open-wardrobe]").forEach((button) => button.addEventListener("click", openWardrobe));
       document.getElementById("view-button").addEventListener("click", toggleFirstPerson);
